@@ -100,16 +100,25 @@ server has no network today and gains none.
 The hosted pair runs under systemd on the AIMLDS host.
 
 **Logs.** Both services write operational lines to stderr, and
-their units route that output to the system journal — but on
-the current host the journal keeps nothing: reading either
-unit's journal returns "No entries" (verified 2026-11-30), so
-a developer cannot read yesterday's logs. The one durable file
-is the server's metering log (`/var/lib/codetopo/metering.log`,
-rotated), and it records usage and billing events, not
-operational behaviour. Durable hosted logs — a persistent
-journal or per-unit log files, with retention proven by
-reading back a prior day's lines — are census item C-1, dated
-2026-12-05; no release is needed for that fix.
+their units route that output to the system journal. As first
+measured, the journal kept nothing of theirs: the host's
+journal retention was capped at 50M while the host writes
+tens of thousands of journal lines a day, so entries were
+discarded within about fifteen hours and reading either
+unit's journal returned "No entries" (verified 2026-11-30).
+The cap was raised to 1G on 2026-12-01, and the units'
+entries are now retained and readable — read back the same
+day at 5 entries for the server and 7 for the bridge, each
+including the binary's own startup line. Census item C-1 is
+closed, four days ahead of its 2026-12-05 date. The one other
+durable file is the server's metering log
+(`/var/lib/codetopo/metering.log`, rotated), and it records
+usage and billing events, not operational behaviour. The
+deeper point is unchanged: the binaries log little at
+runtime — the startup line is the only operational line on
+the paths tested, with nothing written per request — so what
+the services choose to say remains a code matter for the
+next release scope, not something a host setting can fix.
 
 **On failure.** Neither binary has a panic hook. systemd
 restarts a failed unit (Restart=on-failure), but a supervisor

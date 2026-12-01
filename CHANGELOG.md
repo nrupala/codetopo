@@ -47,6 +47,13 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
   bundle yet, and the census's closing dates are named on the
   page.
 
+- **Diagnostics story — correction (2026-12-01).** Census item
+  C-1 (durable hosted logs) closed on 2026-12-01, four days
+  ahead of its 2026-12-05 date: the host's journal retention
+  cap was raised, and the hosted units' entries are now
+  retained and readable. `docs/diagnostics.md` is corrected in
+  place; no other census item or date changes.
+
 - **ENGLISH document profile.** Codetopo now graphs English
   text under a third profile (`profiles/english.profile.json`,
   embedded beside CODE): sentence grammar measured by a named
