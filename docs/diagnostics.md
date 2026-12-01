@@ -1,0 +1,192 @@
+<!--
+SPDX-FileCopyrightText: 2026 2351485 ALBERTA INC.
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+# Diagnostics — what each surface logs, what a failure leaves, and how to send evidence
+
+This page is Codetopo's diagnostics story, stated per surface:
+what it logs and where those logs live, what a failure leaves
+behind today, where the troubleshooting bundle stands, and how
+to send evidence to AIMLDS. It answers a standing house rule —
+every product's documentation states its diagnostics story —
+and it is written from the ship-evidence census of 2026-11-30,
+which scored each surface against that rule.
+
+The headline is plain: **no Codetopo surface has a diagnostics
+bundle today.** One surface (the Agent) keeps proper logs; the
+rest log to a terminal or a journal that does not keep them,
+and no surface writes a crash record before it dies. The dates
+below are the census's closing dates for each gap — PROPOSED
+where they ride the next release scope, plain where no release
+is needed. This page changes in the same change that closes an
+item; a claim here that the census scored missing would be a
+defect in this page.
+
+Diagnostics carry the software's own operational facts —
+versions, state, event outcomes, crash traces — never user
+data, and they leave a machine only when the user sends them.
+No Codetopo surface gains a network permission to send
+evidence: where a send happens, the user's own mail app does
+the sending.
+
+## The standard this page answers
+
+A surface meets the standard when it has all four: proper log
+files a developer can read after the fact; crash capture — the
+app writes its own failure record before it dies; help files;
+and diagnostics that assemble the full troubleshooting set
+(logs, crash records, app and capability state) as ONE bundle,
+exportable in one action, with a send path the user fires
+deliberately. A diagnostics page or endpoint on its own does
+not meet it.
+
+## CLI — `codetopo`
+
+**Logs.** None. The CLI writes no log file: everything it says
+goes to stdout and stderr, and is gone when the terminal
+closes. One durable record does exist inside each graph
+database — a tamper-evident, hash-chained audit log of graph
+operations — but that is data provenance, not operational
+logging: a run that fails before indexing leaves no record
+anywhere. A log file is census item A-1, PROPOSED 2026-12-19.
+
+**On failure.** A panic prints to stderr and leaves no failure
+record; there is no panic hook. A crash record is census item
+A-3, PROPOSED 2026-12-19.
+
+**Bundle.** None. The `diagnostics`, `stats` and `verify`
+commands report on a graph, not on the app, and `--version`
+reports the binary version; nothing assembles logs, crash
+records and state into one file. A one-action bundle export is
+census item A-2, PROPOSED 2026-12-19.
+
+**Sending evidence today.** Capture the run: redirect stdout
+and stderr to a file, and note the output of
+`codetopo --version` and the exact command you ran. Attach the
+capture to an email to info@aimlds.org. Under the standard,
+the bundle export will assemble that set in one action and
+your own mail app will send it; the CLI gains no network
+permission.
+
+## MCP server — `codetopo-mcp`
+
+**Logs.** Stderr only: a small number of startup and error
+lines. Stdout is sealed for the JSON-RPC protocol by design,
+so stderr is the only channel, and it ends with the client
+session — nothing is kept. A log file in the server's data
+area is census item B-1, PROPOSED 2026-12-19.
+
+**On failure.** No panic hook. A dying server shows to its
+client only as a closed pipe and writes no record. A crash
+record is census item B-3, PROPOSED 2026-12-19.
+
+**Bundle.** None. The initialize handshake returns the server
+name and version, and the diagnostics and stats tools report
+graph state; neither reports the server's own state, and
+nothing assembles a troubleshooting set. A bundle-export tool
+is census item B-2, PROPOSED 2026-12-19.
+
+**Sending evidence today.** If your MCP client keeps a session
+log, save it; note the client and its version, and the server
+version from the handshake. Email them to info@aimlds.org.
+Under the standard, a diagnostics tool will write the full set
+to one file on request, for your own mail app to send; the
+server has no network today and gains none.
+
+## Hosted server and bridge — `codetopo-server`, `codetopo-bridge`
+
+The hosted pair runs under systemd on the AIMLDS host.
+
+**Logs.** Both services write operational lines to stderr, and
+their units route that output to the system journal — but on
+the current host the journal keeps nothing: reading either
+unit's journal returns "No entries" (verified 2026-11-30), so
+a developer cannot read yesterday's logs. The one durable file
+is the server's metering log (`/var/lib/codetopo/metering.log`,
+rotated), and it records usage and billing events, not
+operational behaviour. Durable hosted logs — a persistent
+journal or per-unit log files, with retention proven by
+reading back a prior day's lines — are census item C-1, dated
+2026-12-05; no release is needed for that fix.
+
+**On failure.** Neither binary has a panic hook. systemd
+restarts a failed unit (Restart=on-failure), but a supervisor
+noticing a death is not crash capture: the dying process
+writes no failure record of its own. Panic-hook crash records
+in both binaries are census item C-3, PROPOSED 2026-12-19.
+
+**Bundle.** None, and this surface has no user-side send path
+at all. What exists: the server's root page returns the
+service name, version and documentation links; the bridge's
+`/healthz` returns the bare text "ok" — liveness only; the
+server has no health endpoint, by design. The target shape is
+an operator-side one-action export (versions, configuration
+state, store health, metering and log tails) together with a
+help and diagnostics page for the bridge, which has none of
+its own today. That is census item C-2, dated 2026-12-12.
+
+**Sending evidence today.** Note the time, the endpoint, the
+request that failed and the response you received, and email
+them to info@aimlds.org; the operator assembles the
+server-side evidence by hand. Under the standard, the
+operator-side export replaces the hand assembly, and the
+operator's own mail app does any sending — the server gains
+no new sending role.
+
+## Codetopo Agent
+
+**Logs.** Present — the one surface that meets this leg. The
+agent writes its own hash-chained run log to persistent vault
+state (`$STATE_DIR/runlog/rec-NNNN.json`, one record per
+event), and the chain is verified at every boot. One caveat,
+stated plainly: boot and selfcheck console output goes to the
+serial console only and is not persisted by the agent itself.
+
+**On failure.** No before-death record: no trap handlers run
+on the failure path. The nearest thing is written by the next
+boot, which detects an interrupted run from the run log and
+seals it — after the fact, not by the dying run. A
+before-death failure record is census item D-2, PROPOSED
+2026-12-31 or the next re-generation, whichever comes first.
+
+**Bundle.** None. The session-opening frame carries the
+selfcheck verdict, charter version, run-log chain head and
+restored-graph state, and an inventory frame exports agent
+state — state only: no run log, no crash records, and no way
+to send the set to the developer. A one-action export of the
+full set across the ferry is census item D-1, PROPOSED
+2026-12-31 or the next re-generation, whichever comes first.
+The sealed image also ships no help files; operator help
+inside the image is census item D-3, on the same date.
+
+**Sending evidence today.** The agent has no network, by
+charter design; its only door is the serial ferry. Evidence
+crosses the ferry as files to the operator, whose own mail app
+sends it. This surface meets the no-network rule by design,
+today and under the standard.
+
+## Anvaya English companion — `tools/english-ingest`
+
+**Logs.** None: all output is stdout and stderr, and refusals
+print to stderr. **On failure,** no crash record is written.
+**Bundle.** None. Help is present: `--help` covers every flag,
+and a README ships beside the tool. Bringing the companion to
+the standard — log file, bundle export, crash record — is
+census item E-1, PROPOSED 2026-12-19, in the same batch as the
+CLI items.
+
+**Sending evidence today.** Capture the command's stdout and
+stderr, note the command you ran, and email the capture to
+info@aimlds.org.
+
+## What this page is not
+
+- Not a claim of compliance. As of the 2026-11-30 census the
+  count is: logs present on one surface of five, crash capture
+  on none, a bundle on none. The dates above are commitments
+  recorded by that census, not features.
+- Not a data-collection notice. Nothing described here gathers
+  user content, and nothing leaves a machine unless its user
+  or operator sends it.

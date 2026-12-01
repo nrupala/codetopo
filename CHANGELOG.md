@@ -37,6 +37,16 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
 
 ## [Unreleased]
 
+- **Diagnostics story.** `docs/diagnostics.md` states, per
+  surface (CLI, MCP server, hosted server + bridge, Agent,
+  english-ingest companion), what Codetopo logs and where, what
+  a failure leaves behind, the state of the troubleshooting
+  bundle, and how to send evidence to AIMLDS — written from the
+  2026-11-30 ship-evidence census and kept current as its items
+  close. The honest headline travels with it: no surface has a
+  bundle yet, and the census's closing dates are named on the
+  page.
+
 - **ENGLISH document profile.** Codetopo now graphs English
   text under a third profile (`profiles/english.profile.json`,
   embedded beside CODE): sentence grammar measured by a named
