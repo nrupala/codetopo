@@ -145,6 +145,9 @@ codetopo path <from-id> <to-id> --db graph.db  # shortest typed path between two
 codetopo verify --db graph.db                  # verify the hash-chained audit log
 codetopo snapshot --db graph.db --out g.json   # portable frozen JSON export of the whole graph
 codetopo restore --snapshot g.json --db g2.db  # restore a snapshot into a fresh database
+codetopo verify-proof --snapshot g.json        # verify a snapshot's proof without restoring it
+codetopo symbol <node-id> --db graph.db        # one symbol in full: node, incident edges, counts
+codetopo schema                                # the schema this build speaks: kinds and query vocabulary
 ```
 
 The `path` answer renders as typed steps, e.g. `a --calls--> x --imports--> b`
@@ -326,6 +329,7 @@ want the graph served, not installed.
 | `codetopo-server` | `codetopo-server` axum HTTP API (thin adapter over core) |
 | `codetopo-mcp` | `codetopo-mcp` stdio MCP server (thin adapter over core) |
 | `codetopo-acp` | `codetopo-acp` stdio ACP agent — conversational sessions over the Agent Client Protocol (thin adapter over core) |
+| `codetopo-bridge` | `codetopo-bridge` billing bridge for the hosted tier — a separate binary with its own small HTTP listener: verified payment-provider webhooks become hosted API keys in the server's key store, and issued keys are delivered through its claim page and by email. It is operator infrastructure for the hosted tier, not one of the four user binaries above, and `codetopo-server` gains no surface from it. |
 
 The CLI, HTTP, MCP, and ACP surfaces are all thin adapters over the same
 handlers — they cannot disagree. `schemas/` keeps the machine-readable

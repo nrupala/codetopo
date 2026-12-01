@@ -41,6 +41,11 @@ DEPENDENCY_KINDS = {
 
 
 def projection(fixture):
+    """Build the SPEC §3 dependency projection of a fixture graph as a DiGraph.
+
+    External nodes and non-dependency edge kinds are excluded; parallel
+    edges collapse and self-loops are dropped.
+    """
     nodes = sorted(
         n["id"] for n in fixture["nodes"]
         if n["kind"] != "external" and not n["id"].startswith("external::")
@@ -59,6 +64,7 @@ def projection(fixture):
 
 
 def measure(fn, g):
+    """Run one reference measure, returning an absent marker if it does not converge."""
     try:
         return fn(g)
     except (nx.PowerIterationFailedConvergence, ZeroDivisionError) as exc:
@@ -117,6 +123,7 @@ def communities(fixture):
 
 
 def main():
+    """Write a golden JSON file for each fixture named on the command line."""
     for name in sys.argv[1:]:
         fixture = json.loads((FIXTURES / f"{name}.json").read_text())
         g = projection(fixture)

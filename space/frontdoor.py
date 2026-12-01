@@ -52,6 +52,7 @@ ALLOWED_TAILS = {
 
 
 def json_response(handler, status, payload):
+    """Send a JSON payload with the given status and a matching content length."""
     body = json.dumps(payload).encode("utf-8")
     handler.send_response(status)
     handler.send_header("Content-Type", "application/json")
@@ -65,10 +66,12 @@ class FrontDoor(BaseHTTPRequestHandler):
     server_version = "codetopo-frontdoor/1"
 
     def log_message(self, fmt, *args):  # keep stdout clean; log to stderr
+        """Log the request line to stderr, keeping stdout clean."""
         sys.stderr.write("frontdoor: %s\n" % (fmt % args))
 
     # -- method gates: the demo is read-only ------------------------------
     def _method_not_allowed(self):
+        """Reply 405: the demo is read-only and accepts GET only."""
         json_response(self, 405, {"error": "method_not_allowed",
                                   "message": "this demo is read-only; GET only"})
 
@@ -81,6 +84,7 @@ class FrontDoor(BaseHTTPRequestHandler):
 
     # -- routing -----------------------------------------------------------
     def do_GET(self):
+        """Route a GET to the landing page, a static page, or an allowed proxied query."""
         parts = urlsplit(self.path)
         path = parts.path
         if path in ("/", "/index.html"):
@@ -100,9 +104,11 @@ class FrontDoor(BaseHTTPRequestHandler):
                                          "message": "unknown path"})
 
     def _serve_landing(self):
+        """Serve index.html as the landing page."""
         return self._serve_static("index.html", "landing page missing")
 
     def _serve_static(self, filename, missing_message):
+        """Serve a static file as HTML, or reply 500 with the given message if unreadable."""
         try:
             with open(os.path.join(STATIC_DIR, filename), "rb") as fh:
                 body = fh.read()
@@ -118,6 +124,7 @@ class FrontDoor(BaseHTTPRequestHandler):
     def _proxy(self, parts):
         # Rewrite the public demo alias to the real index id, forward the
         # query string untouched, and inject the demo key server-side.
+        """Forward an allowed query to the loopback API, masking upstream 5xx bodies."""
         upstream_path = parts.path.replace("/v1/graphs/demo/", "/v1/graphs/%s/" % INDEX_ID, 1)
         if parts.query:
             upstream_path += "?" + parts.query
@@ -151,6 +158,7 @@ class FrontDoor(BaseHTTPRequestHandler):
 
 
 def main():
+    """Start the front door, refusing to run unless the demo key and index id are set."""
     if not DEMO_KEY or not INDEX_ID:
         sys.stderr.write("frontdoor: CODETOPO_DEMO_KEY and CODETOPO_INDEX_ID must be set (entrypoint.sh does this)\n")
         return 1

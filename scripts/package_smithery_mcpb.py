@@ -167,17 +167,20 @@ ensureBinary().then((bin) => {
 
 
 def fetch(url: str) -> bytes:
+    """Download a URL with the packager user agent and return the response body bytes."""
     req = urllib.request.Request(url, headers={"User-Agent": "codetopo-mcpb-packager"})
     with urllib.request.urlopen(req, timeout=120) as resp:
         return resp.read()
 
 
 def mcp_version() -> str:
+    """Read the codetopo-mcp crate version from its Cargo.toml manifest."""
     text = (REPO / "crates" / "codetopo-mcp" / "Cargo.toml").read_text()
     return re.search(r'^version\s*=\s*"([^"]+)"', text, re.M).group(1)
 
 
 def build_manifest(version: str) -> dict:
+    """Build the MCPB manifest, embedding the tool catalogue from schemas/mcp-tools.json."""
     catalogue = json.loads((REPO / "schemas" / "mcp-tools.json").read_text())
     tools = []
     for t in catalogue["tools"]:
@@ -220,6 +223,7 @@ def build_manifest(version: str) -> dict:
 
 
 def main() -> int:
+    """Verify each platform archive against its published SHA-256 sidecar and write the bundle."""
     ap = argparse.ArgumentParser()
     ap.add_argument("tag", nargs="?", default=None,
                     help="GitHub release tag holding the codetopo-mcp archives "

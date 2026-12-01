@@ -27,6 +27,7 @@ import sys
 
 
 def rust_file(i: int, n: int) -> str:
+    """Return the source text of the Rust file at position i in a fixture of n files."""
     lines = []
     if i + 1 < n:
         lines.append(f"use crate::dir{(i + 1) // 100:04d}::file{i + 1:05d}::step{i + 1:05d};")
@@ -42,6 +43,7 @@ def rust_file(i: int, n: int) -> str:
 
 
 def ts_file(i: int, n: int) -> str:
+    """Return the source text of the TypeScript file at position i in a fixture of n files."""
     lines = []
     if i + 1 < n:
         lines.append(
@@ -59,6 +61,7 @@ def ts_file(i: int, n: int) -> str:
 
 
 def main() -> None:
+    """Write the fixture files into the output directory named on the command line."""
     out = sys.argv[1]
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 10_000
     for i in range(n):
