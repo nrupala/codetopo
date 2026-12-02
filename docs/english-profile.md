@@ -112,3 +112,18 @@ english_profile_fixture.rs`: 75 nodes (1 document, 7 sentences,
 22 predicates, 45 entities), 144 edges (132 grammar, 12 claims).
 A change that moves a count moves the fixture, the profile's
 conformance oracle, and the accuracy statement in the same PR.
+
+## Store round-trip
+
+The english profile round-trips through `codetopo-store`: `replace_graph`
+stamps `profile_id = "english"` and `profile_version` in `index_meta`
+on the same transaction as the content; `load_graph` resolves the stamp
+via `DomainProfile::embedded` and rebuilds with `to_graph_checked`, so
+`layout_scoped(RenderScope::Structure)` reproduces the document/sentence
+column layout after a store round-trip (proven by
+`english_round_trip_preserves_profile_and_layout` in
+`crates/codetopo-store/src/lib.rs`). A store stamped with a profile this
+build does not embed is refused by name (`StoreError::UnknownProfile`)
+rather than silently rebuilt under the `code` profile. Legacy stores
+with no stamp load as `code`; `insert_graph` is first-writer-wins and
+`replace_graph` re-stamps.
