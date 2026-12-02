@@ -15,6 +15,7 @@ structure — with JSON answers an AI coding agent can act on directly.
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15421/badge)](https://www.bestpractices.dev/projects/15421)
 [![REUSE status](https://api.reuse.software/badge/github.com/nrupala/codetopo)](https://api.reuse.software/info/github.com/nrupala/codetopo)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/nrupala/codetopo/badge)](https://scorecard.dev/viewer/?uri=github.com/nrupala/codetopo)
+[![XERJ Corpus Hub contributor](https://hub.xerj.org/contributors/nrupala/badge.svg)](https://hub.xerj.org/contributors/nrupala)
 
 codetopo holds the [OpenSSF Best Practices Passing badge](https://www.bestpractices.dev/en/projects/15421) — 100% of 67 criteria.
 
@@ -340,6 +341,7 @@ across this product line: a hash-chained, append-only record, verified by
 - [`docs/render.md`](docs/render.md) — deterministic render: the frozen layout spec (JSON) + SVG rules behind `codetopo render`
 - [`docs/english-profile.md`](docs/english-profile.md) — the ENGLISH document profile: measured grammar under labelled claims, and what it never claims
 - [`docs/english-accuracy.md`](docs/english-accuracy.md) — the ENGLISH profile's published accuracy statement (the parser audit behind its numbers)
+- [`docs/diagnostics.md`](docs/diagnostics.md) — the diagnostics story: what each surface logs, what a failure leaves behind, the bundle state, and how to send evidence to AIMLDS
 - [`docs/protocol-proof.md`](docs/protocol-proof.md) — MCP/ACP conformance evidence: strict stdio clients + official-schema validation
 - [`docs/scale-gate.md`](docs/scale-gate.md) — the 10,000-file scale gate and its measured record
 - [`Dockerfile`](Dockerfile) + [`docker-compose.yml`](docker-compose.yml) — self-hosted container: the HTTP API over your own indexes
