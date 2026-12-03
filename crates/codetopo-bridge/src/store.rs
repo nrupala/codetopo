@@ -127,6 +127,35 @@ pub struct Delivery {
     pub emailed_at: Option<i64>,
 }
 
+/// Aggregate counts from the bridge's tables, for the diagnostics
+/// bundle (census C-2). One `COUNT(*)` per figure — no row content,
+/// no identifiers, no buyer addresses. `bridge_buyer_emails` is
+/// deliberately never touched: its rows are user data, and the
+/// diagnostics surface carries operational facts only.
+///
+/// `deliveries_live` is the claim-flow figure an operator reads as
+/// "keys currently claimable": unclaimed (ciphertext present,
+/// `claimed_at` NULL) and unexpired (`expires_at > now`). `now` is
+/// passed in so the caller's clock is the one the sweep uses —
+/// tests pin it, production passes `now_unix_secs()`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeCounts {
+    /// Rows in `bridge_entitlements`.
+    pub entitlements_total: i64,
+    /// `bridge_entitlements` grouped by `status`; keys are the
+    /// `STATUS_*` constants (and any historical value present).
+    pub entitlements_by_status: std::collections::BTreeMap<String, i64>,
+    /// `key_deliveries` still claimable: ciphertext present,
+    /// unclaimed, unexpired at `now`.
+    pub deliveries_live: i64,
+    /// Rows in `claim_tokens`.
+    pub claim_tokens: i64,
+    /// Rows in `bridge_pending_claims`.
+    pub pending_claims: i64,
+    /// Rows in `bridge_processed_events` (the replay ledger size).
+    pub processed_events: i64,
+}
+
 /// The bridge store: one SQLite connection, serialised behind a mutex.
 #[derive(Debug)]
 pub struct BridgeStore {
@@ -297,6 +326,60 @@ impl BridgeStore {
     // -- processed events (the replay ledger) -------------------------
 
     /// True when this event id has already been applied.
+    /// Counts-only view of the bridge's tables for the diagnostics
+    /// bundle (census C-2). Every figure is a `COUNT(*)`; nothing here
+    /// reads a row's content, and `bridge_buyer_emails` is not
+    /// queried at all. `now` decides which deliveries are still live
+    /// (see [`BridgeCounts::deliveries_live`]).
+    pub fn diagnostics_counts(&self, now: i64) -> Result<BridgeCounts, BridgeError> {
+        let conn = self.lock()?;
+        let count = |sql: &str| -> Result<i64, BridgeError> {
+            conn.query_row(sql, [], |row| row.get::<_, i64>(0))
+                .map_err(|err| BridgeError::Store(format!("diagnostics count failed: {err}")))
+        };
+        let entitlements_total = count("SELECT COUNT(*) FROM bridge_entitlements")?;
+        let mut entitlements_by_status = std::collections::BTreeMap::new();
+        {
+            let mut statement = conn
+                .prepare("SELECT status, COUNT(*) FROM bridge_entitlements GROUP BY status")
+                .map_err(|err| {
+                    BridgeError::Store(format!("diagnostics status grouping failed: {err}"))
+                })?;
+            let rows = statement
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                })
+                .map_err(|err| {
+                    BridgeError::Store(format!("diagnostics status grouping failed: {err}"))
+                })?;
+            for row in rows {
+                let (status, n) = row.map_err(|err| {
+                    BridgeError::Store(format!("diagnostics status row failed: {err}"))
+                })?;
+                entitlements_by_status.insert(status, n);
+            }
+        }
+        let deliveries_live = conn
+            .query_row(
+                "SELECT COUNT(*) FROM key_deliveries \
+                 WHERE ciphertext IS NOT NULL AND claimed_at IS NULL AND expires_at > ?1",
+                [now],
+                |row| row.get::<_, i64>(0),
+            )
+            .map_err(|err| BridgeError::Store(format!("diagnostics delivery count failed: {err}")))?;
+        let claim_tokens = count("SELECT COUNT(*) FROM claim_tokens")?;
+        let pending_claims = count("SELECT COUNT(*) FROM bridge_pending_claims")?;
+        let processed_events = count("SELECT COUNT(*) FROM bridge_processed_events")?;
+        Ok(BridgeCounts {
+            entitlements_total,
+            entitlements_by_status,
+            deliveries_live,
+            claim_tokens,
+            pending_claims,
+            processed_events,
+        })
+    }
+
     pub fn event_processed(&self, event_id: &str) -> Result<bool, BridgeError> {
         let conn = self.lock()?;
         let found = conn

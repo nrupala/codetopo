@@ -175,8 +175,21 @@
 //! a key out of turn. One subscription maps to one live key at a time;
 //! a second subscription is a second key.
 
+//! The diagnostics surface (census C-2) is the bridge's own, gated by
+//! an operator token from `CODETOPO_OPERATOR_TOKEN`: `GET /diagnostics`
+//! renders a help page and `GET /diagnostics/bundle` streams a
+//! tar.gz assembled in memory. Both routes answer `404` when no token
+//! is configured and `401` when the presented bearer token is missing
+//! or wrong; the comparison is constant-time. The bundle carries
+//! operational facts only — versions, unit health, set/unset env
+//! names, store counts, redacted journal tails, redacted unit files —
+//! never tenant content, never user data, never secret values, and the
+//! bridge gains no network sending path from any of it (the
+//! send-to-developer flow is a `mailto:` link the operator fires from
+//! their own client). `codetopo-server` gains no route from this.
 pub mod config;
 pub mod crypto;
+pub mod diagnostics;
 pub mod http;
 pub mod mail;
 pub mod service;

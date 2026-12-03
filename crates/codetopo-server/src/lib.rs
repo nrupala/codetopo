@@ -4,6 +4,11 @@
 
 //! HTTP surface for codetopo (Phase 2 design §3, §4).
 
+/// The server crate's version, from `CARGO_PKG_VERSION`. Exposed so
+/// the bridge can name the server version it shares a `keys.db` with
+/// without re-deriving it from the workspace layout.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub mod ask;
 pub mod auth;
 pub mod config;

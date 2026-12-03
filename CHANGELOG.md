@@ -58,6 +58,22 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
   bytes / 19,929 total tokens to 52,919 bytes / 13,812 total tokens
   (−29% / −31%), the symbol call alone from 29,324 to 7,330 bytes —
   with every answer's correctness unchanged.
+- **Hosted diagnostics bundle and bridge diagnostics page (census
+  item C-2).** The bridge gains `GET /diagnostics` (a help and
+  diagnostics page) and `GET /diagnostics/bundle` (the full
+  troubleshooting set as one gzip tar, assembled in memory),
+  both gated by `CODETOPO_OPERATOR_TOKEN` — unset, both routes
+  answer 404; set, a missing or wrong bearer token is a 401.
+  The bundle carries versions, systemd unit health, environment
+  variable names with set/unset only, store counts only,
+  redacted journal tails, the metering tail with `key_id`
+  removed, unit files with `Environment=` values reduced to
+  names, and a crash-records statement, behind a fail-closed
+  leak scan. The operator downloads it and sends it from their
+  own mail app; neither service gains a sending role, and the
+  server gains no new surface. C-2 closes when the build is
+  deployed to the box and read back there.
+
 - **Profile stamps round-trip through the store.** `replace_graph`
   and `insert_graph` now stamp the resolved profile (`profile_id`,
   `profile_version`) in `index_meta`; `load_graph` resolves the stamp
