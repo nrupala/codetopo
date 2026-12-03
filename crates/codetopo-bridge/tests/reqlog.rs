@@ -114,7 +114,7 @@ impl Rig {
             for value in forbidden {
                 assert!(
                     !line.contains(value),
-                    "forbidden value {value:?} reached the log line: {line}"
+                    "forbidden value {value:?} reached the log line: {line}" // codeql[rust/cleartext-logging] planted test fixture; this assertion proves the value never reaches a log line
                 );
             }
         }
