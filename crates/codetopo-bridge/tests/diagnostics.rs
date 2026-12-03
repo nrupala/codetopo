@@ -34,7 +34,7 @@ const TOKEN: &str = "test-operator-token-0123456789";
 const FIXTURE_EMAIL: &str = "buyer@example.com";
 const FIXTURE_SUB: &str = "sub_1AbCdEfGhIjKlMnOpQrStUvWx";
 const FIXTURE_SESSION: &str = "cs_test_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6";
-const FIXTURE_WHSEC: &str = "whsec_0123456789abcdef0123456789abcdef";
+const FIXTURE_WHSEC: &str = concat!("whsec_", "0123456789abcdef0123456789abcdef");
 const FIXTURE_HEX64: &str = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
 
 /// Builds a `BridgeState` for the tests. `operator_token` is the gate

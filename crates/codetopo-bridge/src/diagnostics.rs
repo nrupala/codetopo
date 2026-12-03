@@ -1175,7 +1175,7 @@ mod tests {
         let sub = "sub_1QxAbCdEfGhIjKlM";
         let sess = "sess_0123456789abcdef"; // not a stripe id, kept
         let email = "operator@example.com";
-        let whsec = "whsec_9f8e7d6c5b4a39281706f5e4d3c2b1a0";
+        let whsec = concat!("whsec_", "9f8e7d6c5b4a39281706f5e4d3c2b1a0");
         let hex64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let line = format!(
             "2026-01-01T00:00:00Z codetopo-bridge[{sess}]: \
@@ -1360,7 +1360,7 @@ mod tests {
         // Plant secrets in the metering log (which the collector tails).
         let planted_sub = "sub_1PlantedSubscriptionId";
         let planted_email = "planted@example.com";
-        let planted_whsec = "whsec_plantedplantedplantedplanted";
+        let planted_whsec = concat!("whsec_", "plantedplantedplantedplanted");
         let planted_hex = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
         std::fs::write(
             &metering_log,
