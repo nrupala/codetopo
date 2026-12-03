@@ -115,6 +115,41 @@ that name wins over the stub. Path-qualified calls resolve the same
 way: `crate` substitutes the caller's package root, then the tiered
 suffix match applies to the last segment.
 
+**Receiver-evidence resolution (calls only).** A dotted call name
+(`obj.method(...)`) whose qualifier names no module falls to one
+further tier before the stub — and only there: the tier runs after
+the exact, `crate`-substitution, and qualified-name steps have all
+failed, so no resolution that succeeds without it can change. The
+receiver must be *evidence the index already carries*, never a
+guess:
+
+- **Self-evidence.** The receiver is a self word (`self`, `cls`,
+  `this`, `Self`): the target is the member of the caller's nearest
+  enclosing class or interface, and the constructed id must exist.
+  If that class lacks the member, the tier refuses — an outer class
+  is not the receiver's class.
+- **Annotation evidence.** The receiver is one of the caller's
+  parameters, annotated with a type that names exactly one class
+  or interface in the graph. A qualified annotation (`mod.Foo`)
+  must be confirmed: the unique candidate must live in a module
+  the qualifier names. `Any`, unions, generics, and unannotated
+  parameters refuse.
+- **Package evidence.** The receiver names a package: the
+  package's import bindings decide first — a binding imported
+  anywhere inside the package from exactly one defining module,
+  with the candidate unique in that module (a binding imported
+  from two different modules inside one package is a conflict and
+  carries no evidence). Failing that, a package-wide unique
+  member resolves.
+
+Where the evidence is absent or ambiguous the stub stands and the
+`UnresolvedCall` diagnostic says so. Two limits are named, not
+hidden: `super()` calls stay unresolved (heritage resolves after
+calls in the build order, so the parent class is not yet known at
+this tier), and chained receivers (`a.b.c(...)`) stay unresolved.
+Defines, reads, and writes do not use this tier — a dotted read or
+write keeps the resolution it has always had.
+
 ## 3.2 Decision points (normative enumeration)
 
 Cyclomatic complexity follows McCabe (1976): for one entry point,
