@@ -37,6 +37,20 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
 
 ## [Unreleased]
 
+- **Security headers on every hosted-server response (release-gate
+  finding F-8, closed).** The server now emits the five headers the
+  0.9.1 gate named — Content-Security-Policy, X-Frame-Options: DENY,
+  X-Content-Type-Options: nosniff, Referrer-Policy:
+  strict-origin-when-cross-origin, and Strict-Transport-Security —
+  on every response it produces: the public pages, API answers, auth
+  refusals, handler errors, and unmatched-path 404s. The CSP is
+  default-deny (`default-src 'none'`, `connect-src 'self'` for the
+  ask page's same-origin fetch); the ask page's one inline script
+  and one inline style are admitted by SHA-256 hashes computed from
+  the served page bytes at runtime, never by `'unsafe-inline'`, and
+  a page shape the hashes cannot cover falls back to `'none'` for
+  both sources. Pinned by `tests/security_headers.rs`, which
+  recomputes the hashes from the served body independently.
 - **Per-request operational logging for the hosted server and
   bridge.** Both binaries now write exactly one line per request
   to stderr (the journal): method, route, status, outcome class,
