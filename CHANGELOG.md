@@ -37,6 +37,22 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
 
 ## [Unreleased]
 
+- **Per-request operational logging for the hosted server and
+  bridge.** Both binaries now write exactly one line per request
+  to stderr (the journal): method, route, status, outcome class,
+  and duration — plus, on the server, a fingerprint of the
+  verified key (first 12 hex chars of its SHA-256; the raw key id
+  is never logged) and its plan, and, on the bridge webhook
+  route, the Stripe event type when the event was
+  signature-verified. Bodies, query strings, headers, secrets,
+  claim tokens, Stripe ids, and buyer emails cannot reach a line
+  by construction, and planted-secret tests prove it on both
+  surfaces. The bridge's `/healthz` line is rate-limited to one
+  per minute with a suppressed-poll count. This closes the
+  logging-depth gap named by the ship-evidence census (the
+  binaries previously logged only a startup line); the lines are
+  live on the host once this build is deployed and read back.
+
 - **Dotted-call resolution on receiver evidence (F-2)** (synthesis
   loop cycle 5, closing the last named defect from the
   agent-economics trace). A call written `obj.method(...)` whose

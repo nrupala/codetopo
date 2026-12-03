@@ -114,11 +114,39 @@ closed, four days ahead of its 2026-12-05 date. The one other
 durable file is the server's metering log
 (`/var/lib/codetopo/metering.log`, rotated), and it records
 usage and billing events, not operational behaviour. The
-deeper point is unchanged: the binaries log little at
-runtime — the startup line is the only operational line on
-the paths tested, with nothing written per request — so what
-the services choose to say remains a code matter for the
-next release scope, not something a host setting can fix.
+deeper point stood until this release scope: the binaries
+logged little at runtime — the startup line was the only
+operational line on the paths tested, with nothing written
+per request — so what the services chose to say was a code
+matter, not something a host setting could fix. This change
+closes that gap in code. Each service now writes exactly
+one operational line per request to stderr, in a fixed
+field set: the HTTP method, the route (the matched route
+pattern on the server; the path on the bridge, whose routes
+are all literal), the response status, an outcome class
+(`ok`, `client-error`, or `server-error`), and the duration
+in milliseconds. An authenticated server line also carries
+the key fingerprint — the first 12 hex chars of SHA-256 of
+the verified key id — and the key's plan; the raw key id is
+never logged (the bundle strips it from the metering
+records it exports, and the journal itself is exported,
+redacted, in that bundle, so a raw id in the journal would
+defeat that posture). The bridge's webhook line carries the
+Stripe event type, and only when the event was
+signature-verified and parsed. Request and response bodies,
+query strings, header values, bearer secrets, claim tokens,
+Stripe object ids, and buyer emails are never logged: the
+line formatters take only the closed field set above, so
+there is no parameter through which such a value could
+reach a line, and planted-secret tests drive both surfaces
+asserting exactly that. The bridge's `/healthz` route is
+rate-limited to one line per minute (the first request in
+the minute, carrying a count of the polls skipped since the
+last emitted line), so a supervisor's liveness check cannot
+dominate the journal. Stated honestly, as with C-2: these
+lines are live on the host only once this build is deployed
+there and read back; until then the running binaries still
+say only their startup line.
 
 **On failure.** Neither binary has a panic hook. systemd
 restarts a failed unit (Restart=on-failure), but a supervisor
