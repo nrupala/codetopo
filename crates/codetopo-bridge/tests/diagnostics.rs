@@ -236,7 +236,8 @@ async fn the_bundle_is_a_gzip_tar_with_the_predicted_sections() {
 /// is the plantable path for the leak scan. We write a fixture metering.log
 /// into the rig's data dir before sending, and assert the redacted tail that
 /// lands in the bundle drops the key id and email while keeping the surviving
-/// fields.
+/// fields, and that the bundle as a whole carries none of the planted
+/// tenant ids (subscription, checkout session) or the planted 64-hex run.
 #[tokio::test]
 async fn planted_secrets_never_reach_the_bundle() {
     let dir = TempDir::new().expect("tempdir");
@@ -256,6 +257,11 @@ async fn planted_secrets_never_reach_the_bundle() {
         r#"{{"ts":"2026-12-12T00:00:01Z","key_id":"tenant-key-id-2","method":"GET","path":"/healthz","status":200}}"#
     )
     .expect("write normal record");
+    writeln!(
+        planted,
+        r#"{{"ts":"2026-12-12T00:00:02Z","key_id":"tenant-key-id-3","method":"POST","path":"/hooks/{FIXTURE_SUB}/{FIXTURE_SESSION}/{FIXTURE_HEX64}","status":202}}"#
+    )
+    .expect("write tenant-id record");
     planted.flush().expect("flush metering.log");
     drop(planted);
 
@@ -271,17 +277,34 @@ async fn planted_secrets_never_reach_the_bundle() {
 
     let mut archive = tar::Archive::new(&tar_bytes[..]);
     let mut metering_tail = String::new();
+    let mut all_text = String::new();
     for entry in archive.entries().expect("tar entries") {
         let mut entry = entry.expect("tar entry");
         let path = entry.path().expect("entry path").to_string_lossy().into_owned();
+        let mut contents = String::new();
+        entry.read_to_string(&mut contents).expect("entry contents");
         if path == "metering-tail.jsonl" {
-            entry.read_to_string(&mut metering_tail).expect("metering tail");
+            metering_tail.clone_from(&contents);
         }
+        all_text.push_str(&contents);
+        all_text.push('\n');
     }
 
     assert!(
         !metering_tail.is_empty(),
         "expected a metering-tail.jsonl section in the bundle"
+    );
+    assert!(
+        !all_text.contains(FIXTURE_SUB),
+        "bundle leaked the fixture subscription id"
+    );
+    assert!(
+        !all_text.contains(FIXTURE_SESSION),
+        "bundle leaked the fixture checkout-session id"
+    );
+    assert!(
+        !all_text.contains(FIXTURE_HEX64),
+        "bundle leaked the fixture 64-hex run"
     );
     assert!(
         !metering_tail.contains("tenant-key-id-1"),
