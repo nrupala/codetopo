@@ -77,6 +77,13 @@ pub struct GraphBuilder {
     /// Ids without `::` (package roots) can never match a `::{name}` suffix
     /// and are not indexed.
     name_index: HashMap<String, Vec<String>>,
+    /// Package id → binding name → defining module id, for import
+    /// bindings every import inside the package agrees on (the F-2
+    /// receiver tier's package evidence). Computed in build() step 1
+    /// while imports are consumed; a binding imported from two
+    /// different modules inside one package is a conflict and is
+    /// absent here — ambiguity is refused, never ranked.
+    pkg_bindings: HashMap<String, HashMap<String, String>>,
 }
 
 impl GraphBuilder {
@@ -103,6 +110,7 @@ impl GraphBuilder {
             diagnostics: Vec::new(),
             unresolved_reported: HashSet::new(),
             name_index: HashMap::new(),
+            pkg_bindings: HashMap::new(),
         }
     }
 
@@ -565,6 +573,10 @@ impl GraphBuilder {
     pub fn build(mut self) -> (Graph, Vec<Diagnostic>) {
         // 1. Imports (all modules are known now).
         let mut import_acc: HashMap<(String, String), (Vec<String>, u32)> = HashMap::new();
+        // Package-evidence accumulation for the receiver tier (F-2):
+        // (package, binding) → defining module, plus the conflicts.
+        let mut binding_seen: HashMap<(String, String), String> = HashMap::new();
+        let mut binding_conflict: HashSet<(String, String)> = HashSet::new();
         for imp in std::mem::take(&mut self.pending_imports) {
             let to_id = {
                 let target = self.import_target(&imp);
@@ -574,6 +586,21 @@ impl GraphBuilder {
                 }
                 target
             };
+            if self.nodes.get(&to_id).is_some_and(|n| n.kind == NodeKind::Module) {
+                if let Some(pkg) = self.module_package.get(&imp.from_module_id) {
+                    for b in &imp.bindings {
+                        let key = (pkg.clone(), b.clone());
+                        match binding_seen.get(&key) {
+                            Some(prev) if *prev != to_id => {
+                                binding_conflict.insert(key);
+                            }
+                            _ => {
+                                binding_seen.insert(key, to_id.clone());
+                            }
+                        }
+                    }
+                }
+            }
             let acc = import_acc
                 .entry((imp.from_module_id.clone(), to_id))
                 .or_insert_with(|| (Vec::new(), u32::MAX));
@@ -599,12 +626,17 @@ impl GraphBuilder {
             }
             self.push_edge(Edge { from, to, kind: EdgeKind::Imports, line: Some(line), attrs });
         }
+        for ((pkg, binding), module) in binding_seen {
+            if !binding_conflict.contains(&(pkg.clone(), binding.clone())) {
+                self.pkg_bindings.entry(pkg).or_default().insert(binding, module);
+            }
+        }
 
         // 2. Calls.
         let mut unresolved: Vec<(String, String, u32)> = Vec::new();
         let mut call_acc: HashMap<(String, String), u32> = HashMap::new();
         for c in std::mem::take(&mut self.pending_calls) {
-            let to_id = match self.resolve(&c.from_id, &c.to_name) {
+            let to_id = match self.resolve(&c.from_id, &c.to_name, true) {
                 Some(id) => id,
                 None => {
                     let target = c.to_name.clone();
@@ -642,7 +674,7 @@ impl GraphBuilder {
         // `reads`/`writes` kinds — blast radius included.)
         let mut ref_acc: HashMap<(String, String, EdgeKind), u32> = HashMap::new();
         for pr in std::mem::take(&mut self.pending_refs) {
-            if let Some(to_id) = self.resolve(&pr.from, &pr.name) {
+            if let Some(to_id) = self.resolve(&pr.from, &pr.name, false) {
                 let acc = ref_acc.entry((pr.from.clone(), to_id, pr.kind)).or_insert(u32::MAX);
                 *acc = (*acc).min(pr.line);
             }
@@ -661,7 +693,7 @@ impl GraphBuilder {
                 continue;
             }
             if let (Some(from), Some(to)) =
-                (self.resolve("", &h.type_name), self.resolve("", &h.target_name))
+                (self.resolve("", &h.type_name, false), self.resolve("", &h.target_name, false))
             {
                 if from != to {
                     self.push_edge(Edge {
@@ -727,13 +759,21 @@ impl GraphBuilder {
     ///    Rust path) resolves to a candidate whose hosting module the
     ///    qualifier names, ahead of every suffix tier: the caller
     ///    named the module, so no heuristic may overrule it;
-    /// 3. `::{name}` suffix match — deterministic ranking: same module first,
+    /// 3. receiver-evidence match (CALLS ONLY, `is_call`): a dotted name
+    ///    whose qualifier is not a module may still resolve when the
+    ///    index carries evidence for the receiver — the caller's
+    ///    enclosing class (`self.x`), a parameter's type annotation
+    ///    (`ctx.x`), or a package's own import bindings (`pkg.x`).
+    ///    See [`GraphBuilder::resolve_dotted_receiver`]. This tier runs
+    ///    only after tiers 1–2 have failed, so no resolution that
+    ///    succeeds without it can change;
+    /// 4. `::{name}` suffix match — deterministic ranking: same module first,
     ///    then same package, then the rest; within each tier symbol kinds
     ///    (Function, Method, Class, Interface, Variable) beat container kinds
     ///    (Module, File, Package), which beat External/Doc nodes; the
     ///    lexicographic id breaks any remaining tie;
-    /// 4. `None` (caller decides: stub + diagnostic, or silent).
-    fn resolve(&self, from_id: &str, name: &str) -> Option<String> {
+    /// 5. `None` (caller decides: stub + diagnostic, or silent).
+    fn resolve(&self, from_id: &str, name: &str, is_call: bool) -> Option<String> {
         if self.nodes.contains_key(name) {
             return Some(name.to_string());
         }
@@ -765,6 +805,18 @@ impl GraphBuilder {
         // `b.py`).
         if let Some(resolved) = self.resolve_qualified(lookup) {
             return Some(resolved);
+        }
+        // Receiver-evidence tier (calls only): a dotted name whose
+        // qualifier is not a module may still resolve on evidence the
+        // index carries about the receiver. It runs only here — after
+        // every tier above has failed, and for dotted names the suffix
+        // tiers below are a no-op (the name index is keyed by last
+        // segment) — so a name that resolves today resolves exactly
+        // as it did.
+        if is_call && lookup.contains('.') {
+            if let Some(id) = self.resolve_dotted_receiver(from_id, lookup) {
+                return Some(id);
+            }
         }
         if lookup.contains("::") {
             lookup = lookup.rsplit("::").next().unwrap_or(lookup);
@@ -831,6 +883,188 @@ impl GraphBuilder {
             .collect();
         hits.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(b.0)));
         hits.first().map(|(id, _)| (*id).clone())
+    }
+
+    /// Receiver-evidence resolution for dotted call names (CODE_SCHEMA
+    /// §3.1, the F-2 tier). `name` is `receiver.member` as written; the
+    /// receiver must be *evidence*, never a guess:
+    ///
+    /// - **R1 self-evidence** — the receiver is a self word (`self`,
+    ///   `cls`, `this`, `Self`): the member of the caller's nearest
+    ///   enclosing class or interface (id-prefix walk — a closure
+    ///   nested in a method still names that class). The constructed
+    ///   id must exist; if the nearest enclosing class lacks the
+    ///   member the tier refuses — an outer class is not the
+    ///   receiver's class.
+    /// - **R2 annotation evidence** — the receiver is one of the
+    ///   caller's parameters, annotated with a type naming exactly
+    ///   one class or interface in the graph; a qualified annotation
+    ///   (`mod.Foo`) must be confirmed — the unique candidate must
+    ///   live in a module the qualifier names. `Any`, unions,
+    ///   generics and unannotated parameters refuse.
+    /// - **R3 package evidence** — the receiver names a package: the
+    ///   package's import bindings first (a binding imported anywhere
+    ///   inside the package from exactly one defining module — the
+    ///   namespace the package's own imports declare), the candidate
+    ///   unique in that module; failing that, a package-wide unique
+    ///   member.
+    ///
+    /// Anything else returns `None` and the stub stands: `super()`
+    /// (heritage resolves after calls, so the parent class is not
+    /// yet known at this tier), chained receivers (`a.b.c`), and
+    /// call-result receivers are the named remaining limits.
+    fn resolve_dotted_receiver(&self, from_id: &str, name: &str) -> Option<String> {
+        let (recv, last) = name.rsplit_once('.')?;
+        if recv.is_empty() || recv.contains(['.', '(', ')', '"', '\'', ' ', ':', '[', ']']) {
+            return None;
+        }
+        // R1 — self-evidence.
+        if matches!(recv, "self" | "cls" | "this" | "Self") {
+            let mut prefix = from_id;
+            while let Some((head, _)) = prefix.rsplit_once("::") {
+                prefix = head;
+                if let Some(node) = self.nodes.get(prefix) {
+                    if node.kind == NodeKind::Class || node.kind == NodeKind::Interface {
+                        let candidate = format!("{prefix}::{last}");
+                        return self.nodes.contains_key(&candidate).then_some(candidate);
+                    }
+                }
+            }
+            return None;
+        }
+        let plain_ident = recv
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphabetic() || c == '_')
+            && recv.chars().all(|c| c.is_alphanumeric() || c == '_');
+        if !plain_ident {
+            return None;
+        }
+        // R2 — annotation evidence.
+        if let Some(class_id) = self.annotation_class(from_id, recv) {
+            let candidate = format!("{class_id}::{last}");
+            if self.nodes.contains_key(&candidate) {
+                return Some(candidate);
+            }
+        }
+        // R3 — package evidence.
+        if self.nodes.get(recv).is_some_and(|n| n.kind == NodeKind::Package) {
+            if let Some(module) = self.pkg_bindings.get(recv).and_then(|m| m.get(last)) {
+                let hits: Vec<&String> = self
+                    .name_index
+                    .get(last)
+                    .map(|ids| {
+                        ids.iter()
+                            .filter(|id| {
+                                self.symbol_module.get(*id).is_some_and(|m| m == module)
+                                    && is_call_target_kind(self.nodes[*id].kind)
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if hits.len() == 1 {
+                    return Some(hits[0].clone());
+                }
+            }
+            let hits: Vec<&String> = self
+                .name_index
+                .get(last)
+                .map(|ids| {
+                    ids.iter()
+                        .filter(|id| {
+                            self.symbol_module
+                                .get(*id)
+                                .and_then(|m| self.module_package.get(m))
+                                .is_some_and(|p| p == recv)
+                                && is_call_target_kind(self.nodes[*id].kind)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if hits.len() == 1 {
+                return Some(hits[0].clone());
+            }
+        }
+        None
+    }
+
+    /// The class a caller's parameter annotation names, when it names
+    /// exactly one (R2 of [`GraphBuilder::resolve_dotted_receiver`]).
+    /// Parameters split on top-level commas only — defaults and
+    /// generics carry commas of their own — and an annotation ends at
+    /// its top-level `=`. Refusals: no such parameter, no annotation,
+    /// `Any`, unions, generics, callables, or a qualified annotation
+    /// the qualifier does not confirm.
+    fn annotation_class(&self, from_id: &str, param: &str) -> Option<String> {
+        let sig = self.nodes.get(from_id)?.signature.as_deref()?;
+        for part in split_params(sig) {
+            let part = part.trim().trim_start_matches('*').trim();
+            if part.is_empty() || part == "/" || part == "*" {
+                continue;
+            }
+            let name_end = part
+                .find([':', '=', ' ', '\t'])
+                .unwrap_or(part.len());
+            if &part[..name_end] != param {
+                continue;
+            }
+            // The named parameter: an annotation must follow its ':'.
+            let rest = part[name_end..].trim_start();
+            let ann = rest.strip_prefix(':')?.trim();
+            // The annotation ends at a top-level '=' (the default).
+            let mut depth = 0i32;
+            let mut cut = ann.len();
+            for (i, c) in ann.char_indices() {
+                match c {
+                    '(' | '[' | '{' => depth += 1,
+                    ')' | ']' | '}' => depth -= 1,
+                    '=' if depth == 0 => {
+                        cut = i;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            let ann = ann[..cut].trim().trim_matches(['"', '\'']).trim();
+            if ann.is_empty() || ann.contains(['|', '[', '(', ',']) {
+                return None;
+            }
+            let (qualifier, ty) = if let Some((q, t)) = ann.rsplit_once("::") {
+                (Some(q.replace('.', "::")), t)
+            } else if let Some((q, t)) = ann.rsplit_once('.') {
+                (Some(q.replace('.', "::")), t)
+            } else {
+                (None, ann)
+            };
+            if ty == "Any" {
+                return None;
+            }
+            let candidates: Vec<&String> = self
+                .name_index
+                .get(ty)
+                .map(|ids| {
+                    ids.iter()
+                        .filter(|id| {
+                            let kind = self.nodes[*id].kind;
+                            if kind != NodeKind::Class && kind != NodeKind::Interface {
+                                return false;
+                            }
+                            match &qualifier {
+                                None => true,
+                                Some(q) => self.symbol_module.get(*id).is_some_and(|m| {
+                                    m == q || m.ends_with(&format!("::{q}"))
+                                }),
+                            }
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if candidates.len() == 1 {
+                return Some(candidates[0].clone());
+            }
+            return None;
+        }
+        None
     }
 
     // The resolve tie-break rank of a node kind is profile data
@@ -1030,6 +1264,66 @@ impl GraphBuilder {
             self.edges.push(edge);
         }
     }
+}
+
+/// Kinds a call may target (the receiver tier's candidate filter):
+/// the symbol kinds — a call lands on code, never on a container,
+/// a boundary stub, or a doc.
+fn is_call_target_kind(kind: NodeKind) -> bool {
+    matches!(
+        kind,
+        NodeKind::Function
+            | NodeKind::Method
+            | NodeKind::Class
+            | NodeKind::Interface
+            | NodeKind::Variable
+    )
+}
+
+/// Split a recorded signature's parameter list on top-level commas.
+/// Bracket depth is tracked so defaults and generics — which carry
+/// commas of their own — never split a parameter in two. Returns the
+/// raw parameter segments, trimmed by the caller.
+fn split_params(sig: &str) -> Vec<String> {
+    let Some(open) = sig.find('(') else {
+        return Vec::new();
+    };
+    let bytes = sig.as_bytes();
+    let mut depth = 0i32;
+    let mut close = sig.len();
+    for (i, &b) in bytes.iter().enumerate().skip(open) {
+        match b {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = i;
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let inner = &sig[open + 1..close];
+    let mut parts = Vec::new();
+    let mut depth = 0i32;
+    let mut cur = String::new();
+    for c in inner.chars() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+        if c == ',' && depth == 0 {
+            parts.push(std::mem::take(&mut cur));
+        } else {
+            cur.push(c);
+        }
+    }
+    if !cur.trim().is_empty() {
+        parts.push(cur);
+    }
+    parts
 }
 
 impl Default for GraphBuilder {
@@ -2232,5 +2526,397 @@ mod tests {
                 && e.to == "repo::c::work"),
             "the qualifier names the module"
         );
+    }
+
+    // ---- F-2: the receiver-evidence tier (dotted calls) ----
+
+    fn sym_sig(id: &str, kind: NodeKind, line: u32, sig: &str) -> RawSymbol {
+        let mut s = sym(id, kind, line);
+        s.signature = Some(sig.to_string());
+        s
+    }
+
+    fn call_targets(g: &Graph, from: &str) -> Vec<String> {
+        let mut v: Vec<String> = g
+            .edges()
+            .filter(|e| e.kind == EdgeKind::Calls && e.from == from)
+            .map(|e| e.to.clone())
+            .collect();
+        v.sort();
+        v
+    }
+
+    fn unresolved_targets(diags: &[Diagnostic]) -> Vec<String> {
+        diags
+            .iter()
+            .filter_map(|d| match d {
+                Diagnostic::UnresolvedCall { target, .. } => Some(target.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn f2_r1_self_call_resolves_to_enclosing_class() {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "m.py",
+            "p::m",
+            vec![
+                sym("p::m::C", NodeKind::Class, 1),
+                sym("p::m::C::work", NodeKind::Method, 2),
+                sym("p::m::C::main", NodeKind::Method, 5),
+            ],
+            vec![],
+            vec![call("p::m::C::main", "self.work", 6)],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "p::m::C::main"), vec!["p::m::C::work"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+        assert!(g.get("external::self.work").is_none());
+    }
+
+    #[test]
+    fn f2_r1_missing_member_refuses() {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "m.py",
+            "p::m",
+            vec![
+                sym("p::m::C", NodeKind::Class, 1),
+                sym("p::m::C::main", NodeKind::Method, 5),
+            ],
+            vec![],
+            vec![call("p::m::C::main", "self.nope", 6)],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "p::m::C::main"), vec!["external::self.nope"]);
+        assert_eq!(unresolved_targets(&diags), vec!["self.nope"]);
+    }
+
+    #[test]
+    fn f2_r1_closure_inside_method_resolves() {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "m.py",
+            "p::m",
+            vec![
+                sym("p::m::C", NodeKind::Class, 1),
+                sym("p::m::C::work", NodeKind::Method, 2),
+                sym("p::m::C::main", NodeKind::Method, 5),
+                sym("p::m::C::main::_cb", NodeKind::Function, 7),
+            ],
+            vec![],
+            vec![call("p::m::C::main::_cb", "self.work", 8)],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "p::m::C::main::_cb"), vec!["p::m::C::work"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    fn r2_builder(sig: &str) -> GraphBuilder {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "m.py",
+            "p::m",
+            vec![
+                sym("p::m::Ctx", NodeKind::Class, 1),
+                sym("p::m::Ctx::invoke", NodeKind::Method, 2),
+                sym_sig("p::m::run", NodeKind::Function, 5, sig),
+            ],
+            vec![],
+            vec![call("p::m::run", "ctx.invoke", 6)],
+        ));
+        b
+    }
+
+    #[test]
+    fn f2_r2_annotation_resolves() {
+        let (g, diags) = r2_builder("def run(ctx: Ctx) -> None").build();
+        assert_eq!(call_targets(&g, "p::m::run"), vec!["p::m::Ctx::invoke"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn f2_r2_refusals() {
+        // Unannotated parameter.
+        let (g, _) = r2_builder("def run(ctx)").build();
+        assert_eq!(call_targets(&g, "p::m::run"), vec!["external::ctx.invoke"]);
+        // Any annotation.
+        let (g, _) = r2_builder("def run(ctx: Any)").build();
+        assert_eq!(call_targets(&g, "p::m::run"), vec!["external::ctx.invoke"]);
+        // Qualified annotation the qualifier does not confirm.
+        let (g, _) = r2_builder("def run(ctx: other.Ctx)").build();
+        assert_eq!(call_targets(&g, "p::m::run"), vec!["external::ctx.invoke"]);
+        // Qualified annotation the qualifier confirms (module p::m).
+        let (g, diags) = r2_builder("def run(ctx: m.Ctx)").build();
+        assert_eq!(call_targets(&g, "p::m::run"), vec!["p::m::Ctx::invoke"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn f2_r2_ambiguous_class_refuses() {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "m.py",
+            "p::m",
+            vec![
+                sym("p::m::Ctx", NodeKind::Class, 1),
+                sym("p::m::Ctx::invoke", NodeKind::Method, 2),
+                sym_sig("p::m::run", NodeKind::Function, 5, "def run(ctx: Ctx)"),
+            ],
+            vec![],
+            vec![call("p::m::run", "ctx.invoke", 6)],
+        ));
+        b.add_file(file(
+            "p",
+            "n.py",
+            "p::n",
+            vec![
+                sym("p::n::Ctx", NodeKind::Class, 1),
+                sym("p::n::Ctx::invoke", NodeKind::Method, 2),
+            ],
+            vec![],
+            vec![],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "p::m::run"), vec!["external::ctx.invoke"]);
+        assert_eq!(unresolved_targets(&diags), vec!["ctx.invoke"]);
+    }
+
+    fn r3_builder() -> GraphBuilder {
+        // Package p: p::u defines echo; p::t carries a namesake nested
+        // function; p::root imports the binding echo from p::u.
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "u.py",
+            "p::u",
+            vec![sym("p::u::echo", NodeKind::Function, 1)],
+            vec![],
+            vec![],
+        ));
+        b.add_file(file(
+            "p",
+            "t.py",
+            "p::t",
+            vec![
+                sym("p::t::test_x", NodeKind::Function, 1),
+                sym("p::t::test_x::echo", NodeKind::Function, 2),
+            ],
+            vec![],
+            vec![call("p::t::test_x", "p.echo", 3)],
+        ));
+        b.add_file(file(
+            "p",
+            "root.py",
+            "p::root",
+            vec![sym("p::root::boot", NodeKind::Function, 1)],
+            vec![RawImport {
+                from_module_id: "p::root".to_string(),
+                to_module_id: "p::u".to_string(),
+                bindings: vec!["echo".to_string()],
+                line: 1,
+            }],
+            vec![],
+        ));
+        b
+    }
+
+    #[test]
+    fn f2_r3_binding_resolves_despite_namesake() {
+        let (g, diags) = r3_builder().build();
+        assert_eq!(call_targets(&g, "p::t::test_x"), vec!["p::u::echo"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn f2_r3_binding_conflict_refuses() {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "u.py",
+            "p::u",
+            vec![sym("p::u::echo", NodeKind::Function, 1)],
+            vec![],
+            vec![],
+        ));
+        b.add_file(file(
+            "p",
+            "v.py",
+            "p::v",
+            vec![sym("p::v::echo", NodeKind::Function, 1)],
+            vec![],
+            vec![],
+        ));
+        b.add_file(file(
+            "p",
+            "t.py",
+            "p::t",
+            vec![sym("p::t::run", NodeKind::Function, 1)],
+            vec![],
+            vec![call("p::t::run", "p.echo", 2)],
+        ));
+        b.add_file(file(
+            "p",
+            "r1.py",
+            "p::r1",
+            vec![sym("p::r1::boot", NodeKind::Function, 1)],
+            vec![RawImport {
+                from_module_id: "p::r1".to_string(),
+                to_module_id: "p::u".to_string(),
+                bindings: vec!["echo".to_string()],
+                line: 1,
+            }],
+            vec![],
+        ));
+        b.add_file(file(
+            "p",
+            "r2.py",
+            "p::r2",
+            vec![sym("p::r2::boot", NodeKind::Function, 1)],
+            vec![RawImport {
+                from_module_id: "p::r2".to_string(),
+                to_module_id: "p::v".to_string(),
+                bindings: vec!["echo".to_string()],
+                line: 1,
+            }],
+            vec![],
+        ));
+        let (g, diags) = b.build();
+        // Conflicting bindings refuse; the package fallback is
+        // ambiguous (two echos) and refuses too.
+        assert_eq!(call_targets(&g, "p::t::run"), vec!["external::p.echo"]);
+        assert_eq!(unresolved_targets(&diags), vec!["p.echo"]);
+    }
+
+    #[test]
+    fn f2_r3_package_unique_fallback() {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "u.py",
+            "p::u",
+            vec![sym("p::u::solo", NodeKind::Function, 1)],
+            vec![],
+            vec![],
+        ));
+        b.add_file(file(
+            "p",
+            "t.py",
+            "p::t",
+            vec![sym("p::t::run", NodeKind::Function, 1)],
+            vec![],
+            vec![call("p::t::run", "p.solo", 2)],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "p::t::run"), vec!["p::u::solo"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn f2_super_and_chained_refuse() {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "m.py",
+            "p::m",
+            vec![
+                sym("p::m::C", NodeKind::Class, 1),
+                sym("p::m::C::work", NodeKind::Method, 2),
+                sym("p::m::C::main", NodeKind::Method, 5),
+            ],
+            vec![],
+            vec![
+                call("p::m::C::main", "super().work", 6),
+                call("p::m::C::main", "a.b.work", 7),
+            ],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(
+            call_targets(&g, "p::m::C::main"),
+            vec!["external::a.b.work", "external::super().work"]
+        );
+        assert_eq!(unresolved_targets(&diags).len(), 2, "{diags:?}");
+    }
+
+    #[test]
+    fn f2_qualified_tier_wins_over_receiver() {
+        // `utils.echo` where utils names a module: the qualified tier
+        // (step 2) decides, even though the receiver tier could read
+        // `utils` as a parameter annotated with a class holding echo.
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "utils.py",
+            "p::utils",
+            vec![sym("p::utils::echo", NodeKind::Function, 1)],
+            vec![],
+            vec![],
+        ));
+        b.add_file(file(
+            "p",
+            "m.py",
+            "p::m",
+            vec![
+                sym("p::m::C", NodeKind::Class, 1),
+                sym("p::m::C::echo", NodeKind::Method, 2),
+                sym_sig("p::m::run", NodeKind::Function, 5, "def run(utils: C)"),
+            ],
+            vec![],
+            vec![call("p::m::run", "utils.echo", 6)],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "p::m::run"), vec!["p::utils::echo"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn f2_refs_do_not_use_receiver_tier() {
+        // A dotted READ keeps today's behaviour: silent, no edge, no
+        // stub — the receiver tier is calls-only.
+        let mut main = sym("p::m::C::main", NodeKind::Method, 5);
+        main.refs = vec!["self.work".to_string()];
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "m.py",
+            "p::m",
+            vec![
+                sym("p::m::C", NodeKind::Class, 1),
+                sym("p::m::C::work", NodeKind::Method, 2),
+                main,
+            ],
+            vec![],
+            vec![],
+        ));
+        let (g, diags) = b.build();
+        assert!(diags.is_empty(), "{diags:?}");
+        assert!(
+            !g.edges()
+                .any(|e| e.from == "p::m::C::main" && e.to == "p::m::C::work"),
+            "no reads edge through the receiver tier"
+        );
+        assert!(g.get("external::self.work").is_none());
+    }
+
+    #[test]
+    fn f2_deterministic_across_builds() {
+        let (g1, _) = r3_builder().build();
+        let (g2, _) = r3_builder().build();
+        let edges = |g: &Graph| {
+            let mut v: Vec<(String, String, EdgeKind)> = g
+                .edges()
+                .map(|e| (e.from.clone(), e.to.clone(), e.kind))
+                .collect();
+            v.sort();
+            v
+        };
+        assert_eq!(edges(&g1), edges(&g2));
     }
 }

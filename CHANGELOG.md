@@ -37,6 +37,29 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
 
 ## [Unreleased]
 
+- **Dotted-call resolution on receiver evidence (F-2)** (synthesis
+  loop cycle 5, closing the last named defect from the
+  agent-economics trace). A call written `obj.method(...)` whose
+  qualifier names no module no longer falls straight to an
+  `external::` stub when the index carries evidence for the
+  receiver. A new resolution tier — calls only, running after the
+  exact and qualified tiers, so no resolution that succeeds today
+  changes — resolves on self-evidence (the member of the caller's
+  nearest enclosing class), annotation evidence (a parameter whose
+  type names exactly one class in the graph; a qualified annotation
+  must be confirmed by its module), or package evidence (the
+  package's own import bindings first, then a package-wide unique
+  member). Absent or ambiguous evidence keeps the stub and the
+  diagnostic — the engine measures, it does not invent. `super()`
+  and chained receivers stay unresolved; both limits, and the
+  evidence standard itself, are stated in CODE_SCHEMA §3.1.
+  Re-measured on the trace's target (pallets/click @ 08b803cf):
+  the trace's Q4, the path `Command::main` → `Context::invoke`,
+  now answers with the path (through `Command::invoke`) where it
+  reported "no path"; UnresolvedCall diagnostics fall 1,163 →
+  1,021 and external stubs 1,241 → 1,099; echo's ancestors rise
+  20 → 377 (its stub is gone from the graph) and Context's blast
+  radius 420 → 1,229 — both were undercounted through the stubs.
 - **Returned-volume discipline for `search` and `symbol`** (synthesis
   loop cycle 4, closing the agent-economics trace's headline finding).
   `search` (CLI + MCP) now reports the TRUE match count: the counted
