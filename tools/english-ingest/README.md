@@ -64,6 +64,23 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python english_ingest.py path/to/text.md --out snapshot.json
 ```
 
+## Diagnostics
+
+The companion carries the ship-evidence legs in its own shape
+(census item E-1; the full story is in `docs/diagnostics.md`).
+Every run appends one line to `logs/english-ingest.log` in the
+shared diagnostics directory (`--diag-dir`, or the
+`CODETOPO_DIAG_DIR` environment variable, or the standard state
+dir): the outcome, the pinned parser/model versions, and the
+node/edge counts — never the input path or text. A crash writes
+a redacted crash record via an excepthook. `--diag-show` prints
+the diagnostics summary and `--diag-bundle [--bundle-out PATH]`
+writes ONE bundle archive (versions, state, config state, log
+tail, crash records, README) for attaching to an email to
+info@aimlds.org; both modes run without spaCy installed, and
+the tool sends nothing itself. Standalone tests:
+`python3 -m unittest test_diag`.
+
 The snapshot restores through any Codetopo surface that loads
 snapshots (`codetopo restore`, the server's snapshot pathway, the
 core API). The graph it produces is claims-class: its grammar

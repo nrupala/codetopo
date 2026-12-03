@@ -360,8 +360,12 @@ dependencies = [
  "codetopo-core",
  "codetopo-extract",
  "codetopo-store",
+ "flate2",
  "rayon",
+ "serde",
  "serde_json",
+ "sha2",
+ "tar",
  "thiserror",
  "walkdir",
 ]

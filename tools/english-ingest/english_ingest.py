@@ -51,6 +51,432 @@ MODEL_NAME = "en_core_web_md"
 MODEL_PIN = "3.8.0"
 METHOD = f"spacy {SPACY_PIN} / {MODEL_NAME} {MODEL_PIN}"
 
+# --- diag section -----------------------------------------------------------
+import os
+import time
+import hashlib
+import tarfile
+import io
+import tempfile
+import platform
+import importlib.metadata
+import pathlib
+import traceback
+
+DIAG_ENV = "CODETOPO_DIAG_DIR"
+LOG_ROTATE_BYTES = 1024 * 1024
+LOG_TAIL_LINES = 200
+CRASH_KEEP = 20
+KNOWN_ENV = (
+    "CODETOPO_DIAG_DIR",
+    "RUST_LOG",
+    "XDG_STATE_HOME",
+    "HOME",
+    "USERPROFILE",
+    "TMPDIR",
+)
+SURFACE = "english-ingest"
+SEND_LINE = "send: attach the bundle to an email to info@aimlds.org"
+DIAG_VERSION = "0.10.0"
+
+
+def diag_dir():
+    """Resolve the diagnostics directory. Never raises."""
+    try:
+        env = os.environ.get(DIAG_ENV)
+        if env:
+            return pathlib.Path(env)
+        xdg = os.environ.get("XDG_STATE_HOME")
+        if xdg:
+            return pathlib.Path(xdg) / "codetopo"
+        home = os.environ.get("HOME")
+        if home:
+            return pathlib.Path(home) / ".local" / "state" / "codetopo"
+        up = os.environ.get("USERPROFILE")
+        if up:
+            return pathlib.Path(up) / ".local" / "state" / "codetopo"
+        return pathlib.Path(tempfile.gettempdir()) / "codetopo-diag"
+    except Exception:
+        try:
+            return pathlib.Path(tempfile.gettempdir()) / "codetopo-diag"
+        except Exception:
+            return pathlib.Path(".")
+
+
+def _sanitize(value):
+    try:
+        s = str(value)
+    except Exception:
+        s = "<unprintable>"
+    out = []
+    for ch in s:
+        o = ord(ch)
+        if ch.isspace() or o < 0x20 or 0x7f <= o <= 0x9f or ch == "=":
+            out.append("_")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def log_line(fields):
+    """Append a diagnostic log line. Swallow all exceptions."""
+    try:
+        d = diag_dir()
+        logdir = d / "logs"
+        logdir.mkdir(parents=True, exist_ok=True)
+        logpath = logdir / (SURFACE + ".log")
+        try:
+            if logpath.exists() and logpath.stat().st_size >= LOG_ROTATE_BYTES:
+                os.replace(str(logpath), str(logpath) + ".1")
+        except Exception:
+            pass
+        ts = str(int(time.time()))
+        parts = [ts, "surface=" + SURFACE]
+        for k in sorted(fields.keys()):
+            parts.append("%s=%s" % (_sanitize(k), _sanitize(fields[k])))
+        line = " ".join(parts) + "\n"
+        with open(str(logpath), "a", encoding="utf-8", errors="replace") as fh:
+            fh.write(line)
+    except Exception:
+        pass
+
+
+_BEARER_RE = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}")
+_SECRET_PREFIX_RE = re.compile(
+    r"(?i)(?:(?:whsec_|sk_live_|sk_test_|rk_|cs_|cus_|sub_|evt_|ghp_|gho_|"
+    r"github_pat_|xoxb-|xoxa-|xoxp-|xoxr-|xoxs-)[A-Za-z0-9_-]{8,}"
+    r"|(?:in_|ch_)[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16})"
+)
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_HEX_RE = re.compile(r"(?i)\b[0-9a-f]{32,}\b")
+_WIN_PATH_RE = re.compile(r"(?i)\b[A-Za-z]:\\[^\s\"'<>|]*")
+_UNC_PATH_RE = re.compile(r"\\\\[^\s\"'<>|]+")
+_UNIX_PATH_RE = re.compile(r"(?<![\w.])/(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+")
+_HOME_PATH_RE = re.compile(r"~/[^\s\"'<>|]*")
+_TRAIL_PUNCT = ".,;:!?)]}'\""
+
+
+def _strip_trailing(tok):
+    end = len(tok)
+    while end > 0 and tok[end - 1] in _TRAIL_PUNCT:
+        end -= 1
+    return tok[:end], tok[end:]
+
+
+def _redact_path_token(match_text):
+    core, trail = _strip_trailing(match_text)
+    if not core:
+        return match_text
+    return "<redacted:path>" + trail
+
+
+def redact(text):
+    """Redact sensitive tokens from text. Mirrors Rust redact_text."""
+    if text is None:
+        return ""
+    try:
+        s = str(text)
+    except Exception:
+        return "<unprintable>"
+    s = _BEARER_RE.sub("<redacted:bearer>", s)
+    s = _SECRET_PREFIX_RE.sub("<redacted:secret>", s)
+    s = _EMAIL_RE.sub("<redacted:email>", s)
+    s = _UNC_PATH_RE.sub(lambda m: _redact_path_token(m.group(0)), s)
+    s = _WIN_PATH_RE.sub(lambda m: _redact_path_token(m.group(0)), s)
+    s = _HOME_PATH_RE.sub(lambda m: _redact_path_token(m.group(0)), s)
+    s = _UNIX_PATH_RE.sub(lambda m: _redact_path_token(m.group(0)), s)
+    s = _HEX_RE.sub("<redacted:hex>", s)
+    return s
+
+
+def write_crash_record(exc_type, location, message):
+    """Write a crash record. Returns path or None. Swallow errors."""
+    try:
+        d = diag_dir()
+        crdir = d / "crash-records"
+        crdir.mkdir(parents=True, exist_ok=True)
+        pid = os.getpid()
+        now = int(time.time())
+        name = "crash-%s-%d-%d.json" % (SURFACE, pid, now)
+        path = crdir / name
+        record = {
+            "surface": SURFACE,
+            "version": "english-ingest companion (codetopo %s)" % DIAG_VERSION,
+            "timestamp_unix": now,
+            "thread": "main",
+            "location": _sanitize(location),
+            "message": redact(message),
+        }
+        data = json.dumps(record, sort_keys=True, indent=2)
+        path.write_text(data, encoding="utf-8")
+        # Prune old crash records, keep newest CRASH_KEEP.
+        try:
+            existing = sorted(
+                [p for p in crdir.glob("crash-*.json") if p.is_file()],
+                key=lambda p: p.stat().st_mtime,
+            )
+            for old in existing[:-CRASH_KEEP]:
+                try:
+                    old.unlink()
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        return path
+    except Exception:
+        return None
+
+
+def install_excepthook():
+    """Install an excepthook that writes a crash record then defers."""
+    def _hook(exc_type, exc_value, exc_tb):
+        try:
+            location = "english_ingest.py:0"
+            try:
+                frames = traceback.extract_tb(exc_tb)
+                if frames:
+                    last = frames[-1]
+                    location = "english_ingest.py:%d" % int(last.lineno)
+            except Exception:
+                pass
+            msg = ""
+            try:
+                msg = "%s: %s" % (exc_type.__name__, exc_value)
+            except Exception:
+                msg = "exception"
+            write_crash_record(exc_type, location, msg)
+        except Exception:
+            pass
+        sys.__excepthook__(exc_type, exc_value, exc_tb)
+    sys.excepthook = _hook
+
+
+_LEAK_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_LEAK_SECRET_RE = re.compile(
+    r"(?i)(?:(?:whsec_|sk_live_|sk_test_|rk_|cs_|cus_|sub_|evt_|ghp_|gho_|"
+    r"github_pat_|xoxb-|xoxa-|xoxp-|xoxr-|xoxs-)[A-Za-z0-9_-]{8,}"
+    r"|(?:in_|ch_)[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16})"
+)
+_LEAK_HEX_RE = re.compile(r"(?i)\b[0-9a-f]{64,}\b")
+
+
+def leak_scan(files):
+    """Scan (section, name, bytes) tuples. Return offending section or None."""
+    try:
+        for section, _name, data in files:
+            try:
+                text = data.decode("utf-8", errors="replace")
+            except Exception:
+                continue
+            # The one address allowed: the developer's own published
+            # send address, which the bundle README must carry.
+            scrubbed = text.replace("info@aimlds.org", "")
+            if _LEAK_EMAIL_RE.search(scrubbed):
+                return section
+            if _LEAK_SECRET_RE.search(text):
+                return section
+            if _LEAK_HEX_RE.search(text):
+                return section
+    except Exception:
+        return "scan-error"
+    return None
+
+
+def _spacy_version_noimport():
+    try:
+        return importlib.metadata.version("spacy")
+    except Exception:
+        return "unavailable"
+
+
+def _read_log_tail():
+    try:
+        logpath = diag_dir() / "logs" / (SURFACE + ".log")
+        if not logpath.exists():
+            return None
+        raw = logpath.read_text(encoding="utf-8", errors="replace")
+        lines = raw.splitlines()
+        tail = lines[-LOG_TAIL_LINES:]
+        return "\n".join(tail) + ("\n" if tail else "")
+    except Exception:
+        return None
+
+
+def _collect_crash_records():
+    out = []
+    try:
+        crdir = diag_dir() / "crash-records"
+        if not crdir.exists():
+            return out
+        items = [p for p in crdir.glob("crash-*.json") if p.is_file()]
+        items.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        for p in items[:CRASH_KEEP]:
+            try:
+                data = p.read_bytes()
+            except Exception:
+                continue
+            if len(data) > 65536:
+                data = data[:65536]
+            try:
+                text = data.decode("utf-8", errors="replace")
+            except Exception:
+                text = ""
+            red = redact(text).encode("utf-8")
+            out.append(("crash-records/" + p.name, red))
+    except Exception:
+        pass
+    return out
+
+
+def _readme_text():
+    return (
+        "codetopo english-ingest diagnostics bundle\n"
+        "=========================================\n"
+        "\n"
+        "This archive contains operational diagnostics for the english-ingest\n"
+        "companion tool only. It contains no document text and no user data.\n"
+        "The program sends nothing anywhere; this file exists only because you\n"
+        "asked for a bundle.\n"
+        "\n"
+        "Contents:\n"
+        "  manifest.json       - file inventory with sha256 hashes\n"
+        "  versions.json       - tool, python, spacy, model versions\n"
+        "  state.json          - caller-supplied state\n"
+        "  config-state.json   - which known environment variables are set\n"
+        "  logs/               - tail of the local log (redacted)\n"
+        "  crash-records/      - recent crash records (redacted)\n"
+        "  README.txt          - this file\n"
+        "\n"
+        "To report a problem, attach this archive to an email to\n"
+        "info@aimlds.org. Nothing is transmitted automatically.\n"
+    )
+
+
+def collect_bundle(out_path=None, state=None):
+    """Build and write a diagnostics bundle. Returns its path."""
+    files = []  # list of (name, bytes)
+
+    versions = {
+        "surface": SURFACE,
+        "version": DIAG_VERSION,
+        "python": platform.python_version(),
+        "spacy": _spacy_version_noimport(),
+        "model": "%s %s (pinned)" % (MODEL_NAME, MODEL_PIN),
+    }
+    files.append(("versions.json", json.dumps(versions, sort_keys=True, indent=2).encode("utf-8")))
+
+    if state is None:
+        state = {"surface": SURFACE, "version": DIAG_VERSION}
+    files.append(("state.json", json.dumps(state, sort_keys=True, indent=2).encode("utf-8")))
+
+    cfg = {}
+    for name in KNOWN_ENV:
+        cfg[name] = "set" if name in os.environ else "unset"
+    files.append(("config-state.json", json.dumps(cfg, sort_keys=True, indent=2).encode("utf-8")))
+
+    tail = _read_log_tail()
+    if tail is not None:
+        files.append(("logs/" + SURFACE + ".log", redact(tail).encode("utf-8")))
+
+    for name, data in _collect_crash_records():
+        files.append((name, data))
+
+    files.append(("README.txt", _readme_text().encode("utf-8")))
+
+    # Leak scan over all sections (including manifest placeholder section names).
+    scan_input = [("file:" + name, name, data) for name, data in files]
+    hit = leak_scan(scan_input)
+    if hit is not None:
+        raise RuntimeError("leak scan refused bundle: section %s" % hit)
+
+    # Build manifest excluding manifest itself.
+    entries = []
+    for name, data in files:
+        entries.append({
+            "name": name,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "size": len(data),
+        })
+    entries.sort(key=lambda e: e["name"])
+    manifest = {
+        "format": 1,
+        "surface": SURFACE,
+        "files": entries,
+    }
+    manifest_bytes = json.dumps(manifest, sort_keys=True, indent=2).encode("utf-8")
+
+    all_files = [("manifest.json", manifest_bytes)] + files
+    all_files.sort(key=lambda t: t[0])
+
+    if out_path is None:
+        d = diag_dir() / "bundles"
+        d.mkdir(parents=True, exist_ok=True)
+        out_path = d / ("%s-bundle-%d.tar.gz" % (SURFACE, int(time.time())))
+    else:
+        out_path = pathlib.Path(out_path)
+        try:
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            pass
+
+    tmp_path = pathlib.Path(str(out_path) + ".tmp")
+    try:
+        with tarfile.open(str(tmp_path), "w:gz") as tf:
+            for name, data in all_files:
+                info = tarfile.TarInfo(name=name)
+                info.size = len(data)
+                info.mtime = int(time.time())
+                info.mode = 0o644
+                tf.addfile(info, io.BytesIO(data))
+        os.replace(str(tmp_path), str(out_path))
+    except Exception:
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except Exception:
+            pass
+        raise
+    return out_path
+
+
+def render_show():
+    """Render the --diag-show summary. Returns a string."""
+    lines = []
+    try:
+        lines.append("arch: %s" % platform.machine())
+    except Exception:
+        lines.append("arch: unknown")
+    try:
+        crdir = diag_dir() / "crash-records"
+        n = 0
+        if crdir.exists():
+            n = len([p for p in crdir.glob("crash-*.json") if p.is_file()])
+        lines.append("crash records: %d" % n)
+    except Exception:
+        lines.append("crash records: 0")
+    try:
+        lines.append("diag dir: %s" % str(diag_dir()))
+    except Exception:
+        lines.append("diag dir: unknown")
+    try:
+        logpath = diag_dir() / "logs" / (SURFACE + ".log")
+        if logpath.exists():
+            lines.append("log: %s (%d bytes)" % (str(logpath), logpath.stat().st_size))
+        else:
+            lines.append("log: none yet")
+    except Exception:
+        lines.append("log: none yet")
+    try:
+        lines.append("os: %s" % platform.system())
+    except Exception:
+        lines.append("os: unknown")
+    lines.append(SEND_LINE)
+    lines.append("surface: %s" % SURFACE)
+    lines.append("version: %s" % DIAG_VERSION)
+    return "\n".join(sorted(lines)) + "\n"
+
+
+
 # The grammar kind table — the ONLY edge kinds this tool can emit.
 # Claim kinds are absent by construction (see the module docstring).
 GRAMMAR_KINDS = {
@@ -291,11 +717,41 @@ def build_graph(sentences, doc_id, doc_label, source_name):
 
 def main():
     ap = argparse.ArgumentParser(description="Codetopo ENGLISH ingest companion")
-    ap.add_argument("input", help="text or Markdown file to parse")
+    ap.add_argument("input", nargs="?", help="text or Markdown file to parse")
     ap.add_argument("--out", help="snapshot output path (default: stdout)")
     ap.add_argument("--doc-id", default="doc", help="document node id")
     ap.add_argument("--doc-label", default=None, help="document node label")
+    ap.add_argument("--diag-dir", default=None, help="diagnostics directory (default: CODETOPO_DIAG_DIR env or the standard state dir)")
+    ap.add_argument("--diag-show", action="store_true", help="print the diagnostics summary and exit (no parser needed)")
+    ap.add_argument("--diag-bundle", action="store_true", help="write ONE diagnostics bundle archive and exit (no parser needed)")
+    ap.add_argument("--bundle-out", default=None, help="bundle output path (with --diag-bundle)")
     args = ap.parse_args()
+
+    if args.diag_dir:
+        os.environ[DIAG_ENV] = args.diag_dir
+    install_excepthook()
+    if args.diag_show:
+        print(render_show(), end="")
+        return
+    if args.diag_bundle:
+        bundle_path = collect_bundle(args.bundle_out, state={"surface": SURFACE, "version": DIAG_VERSION})
+        print(f"bundle: {bundle_path}")
+        print("send: attach this file to an email to info@aimlds.org (the program sends nothing)")
+        return
+    if args.input is None:
+        ap.error("the following arguments are required: input")
+    try:
+        _run_ingest(args)
+    except SystemExit as e:
+        if e.code == 2:
+            log_line({"cmd": "ingest", "outcome": "refusal"})
+        raise
+    except BaseException:
+        log_line({"cmd": "ingest", "outcome": "error"})
+        raise
+
+
+def _run_ingest(args):
 
     try:
         with open(args.input, encoding="utf-8") as f:
@@ -351,6 +807,7 @@ def main():
         f"labelled — never by this tool)",
         file=sys.stderr,
     )
+    log_line({"cmd": "ingest", "outcome": "ok", "nodes": len(nodes), "edges": len(edges), "spacy": SPACY_PIN, "model": MODEL_PIN})
 
 
 if __name__ == "__main__":

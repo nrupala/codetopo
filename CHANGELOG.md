@@ -68,6 +68,24 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
   a page shape the hashes cannot cover falls back to `'none'` for
   both sources. Pinned by `tests/security_headers.rs`, which
   recomputes the hashes from the served body independently.
+- **Ship-evidence legs for the local surfaces (census A-1..A-3,
+  B-1..B-3, E-1).** The CLI, the MCP server, and the english-ingest
+  companion each gain: a per-run/per-request log file in the shared
+  diagnostics directory (`CODETOPO_DIAG_DIR`, else the XDG state
+  dir), a panic/exception hook that writes a redacted crash record
+  before the process dies, and a one-action diagnostics bundle
+  (`.tar.gz`: manifest with sha256 per file, versions, state,
+  config state as env names set/unset only, log tail, crash
+  records, README) guarded by a fail-closed leak scan. The CLI's
+  surface is `codetopo diag show` / `codetopo diag bundle`; the MCP
+  server's is the new tool `codetopo_diagnostics_bundle` (22 tools;
+  no path argument — a client cannot steer the write); the
+  companion's is `--diag-show` / `--diag-bundle`, which run without
+  the parser installed. No surface gains a network path: the user
+  attaches the bundle to an email to info@aimlds.org from their own
+  mail app. New direct dependencies for codetopo-cli: `tar`,
+  `flate2`, `sha2` (versions already in the lock via the bridge).
+
 - **Per-request operational logging for the hosted server and
   bridge.** Both binaries now write exactly one line per request
   to stderr (the journal): method, route, status, outcome class,

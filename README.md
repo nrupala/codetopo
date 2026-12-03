@@ -210,8 +210,8 @@ search, diagnostics, rank, diagnose-hotspot, diff, metrics, history, communities
 
 ### MCP (`codetopo-mcp`)
 
-A stdio JSON-RPC server exposing the same handler layer as twenty-one
-tools — twenty atomic tools plus one composite. The atomic tools are
+A stdio JSON-RPC server exposing the same handler layer as twenty-two
+tools — twenty-one atomic tools plus one composite. The atomic tools are
 the sixteen query/integrity tools (`codetopo_index`, `codetopo_descendants`,
 `codetopo_ancestors`, `codetopo_blast_radius`, `codetopo_path`,
 `codetopo_stats`, `codetopo_verify`, `codetopo_snapshot`,
@@ -219,7 +219,8 @@ the sixteen query/integrity tools (`codetopo_index`, `codetopo_descendants`,
 `codetopo_metrics`, `codetopo_history`, `codetopo_communities`,
 `codetopo_topo_sort`, `codetopo_render`) plus discovery
 (`codetopo_search_symbols`, `codetopo_get_symbol`,
-`codetopo_neighborhood`, `codetopo_describe_schema`). The composite is
+`codetopo_neighborhood`, `codetopo_describe_schema`) plus the
+ship-evidence bundle export (`codetopo_diagnostics_bundle`). The composite is
 `codetopo_diagnose_hotspot`: a task-level hotspot diagnosis composed
 from the atomics (rank, blast radius, neighborhood, diagnostics) — it
 orchestrates and presents, and adds no measurement of its own. So an
