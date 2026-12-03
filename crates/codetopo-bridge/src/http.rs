@@ -44,6 +44,11 @@ use crate::mail::{
 use crate::stripe::{verify_signature, WebhookEvent};
 use crate::service::{apply_event, claim_key, Policy};
 use crate::store::BridgeStore;
+use axum::http::header::{AUTHORIZATION, CONTENT_DISPOSITION, CONTENT_TYPE};
+use axum::response::Response;
+use subtle::ConstantTimeEq;
+
+use crate::diagnostics::{collect_bundle, BundleInputs, KNOWN_ENV_VARS};
 
 /// Webhook bodies are events, not uploads: 1 MiB is generous.
 const MAX_WEBHOOK_BODY: usize = 1 << 20;
@@ -54,6 +59,9 @@ pub struct BridgeState {
     pub store: BridgeStore,
     /// The runtime key store — the same library the admin CLI uses.
     pub keys: KeyStore,
+    /// Path of the shared key store file (also the diagnostics bundle's
+    /// `keys_db_path` input; kept here so handlers never re-derive it).
+    pub keys_db_path: std::path::PathBuf,
     /// Price/plan/claim-key policy.
     pub policy: Policy,
     /// The Stripe webhook secret (never logged).
@@ -61,9 +69,31 @@ pub struct BridgeState {
     /// The key-delivery email transport, when SMTP is configured.
     /// `None` is the claim-page-only bridge, exactly as before.
     pub mailer: Option<Arc<dyn KeyMailer>>,
+    /// The operator token gating the diagnostics surface (census C-2).
+    /// `None` disables the surface entirely: both `/diagnostics` routes
+    /// answer `404`, indistinguishable from a route that does not
+    /// exist. `Some` requires `Authorization: Bearer <token>` on every
+    /// request. Never logged.
+    pub operator_token: Option<String>,
+    /// The bridge's data directory (diagnostics bundle input and the
+    /// `*.db` scan root).
+    pub data_dir: std::path::PathBuf,
+    /// The metering log path (diagnostics bundle input).
+    pub metering_log: std::path::PathBuf,
+    /// The address the bridge listener bound (reported on the page).
+    pub bind: std::net::SocketAddr,
+    /// When the process started (uptime on the page).
+    pub started_at: std::time::Instant,
 }
 
 /// Builds the bridge router.
+///
+/// The diagnostics routes are always registered; the gate is the
+/// operator token, not the route table — an unconfigured token makes
+/// both routes answer `404`, which is what a scanner probing the port
+/// should see. This keeps the router construction infallible and the
+/// closed state observable from a single place
+/// ([`operator_authorised`]).
 pub fn router(state: Arc<BridgeState>) -> Router {
     Router::new()
         .route("/billing/webhook", post(webhook))
@@ -71,6 +101,8 @@ pub fn router(state: Arc<BridgeState>) -> Router {
         .route("/claim", get(claim_page))
         .route("/claim", post(claim_submit))
         .route("/healthz", get(|| async { "ok" }))
+        .route("/diagnostics", get(diagnostics_page))
+        .route("/diagnostics/bundle", get(diagnostics_bundle))
         .with_state(state)
 }
 
@@ -261,6 +293,273 @@ fn claim_failure_page() -> String {
      with your Stripe receipt.</p>\
      </body></html>"
         .to_string()
+}
+
+/// The outcome of the operator-token gate (census C-2).
+///
+/// Three states, matching the two failure modes the design brief
+/// distinguishes: `Closed` (no token configured — the surface is off,
+/// and the route answers `404` as if it did not exist), `Denied` (a
+/// token is configured but the presented one is missing or wrong —
+/// `401`, body names nothing), and `Open` (the presented token
+/// matched). Split out from the handlers so the gate is testable
+/// without an HTTP round-trip.
+enum OperatorGate {
+    /// Token configured and matched.
+    Open,
+    /// No token configured: the diagnostics surface is disabled.
+    Closed,
+    /// Token configured, but the request did not present it.
+    Denied,
+}
+
+/// Checks the operator token from the request headers.
+///
+/// The comparison is constant-time over the token bytes
+/// (`subtle::ConstantTimeEq`) — a timing side channel on a bearer
+/// token is exactly the leak this gate exists to prevent. `ct_eq`
+/// requires equal-length slices, so a length mismatch is refused
+/// *before* the call: an attacker learning "wrong length" from a
+/// timing difference is not a leak we can accept here, and the
+/// length itself is not secret. A missing or non-ASCII header value
+/// is `Denied` — the token is ASCII by construction (it comes from
+/// the environment), so a non-ASCII bearer value cannot match.
+fn operator_authorised(state: &BridgeState, headers: &HeaderMap) -> OperatorGate {
+    let Some(expected) = state.operator_token.as_deref() else {
+        return OperatorGate::Closed;
+    };
+    let Some(header) = headers.get(AUTHORIZATION) else {
+        return OperatorGate::Denied;
+    };
+    let Ok(value) = header.to_str() else {
+        return OperatorGate::Denied;
+    };
+    let Some(presented) = value.strip_prefix("Bearer ") else {
+        return OperatorGate::Denied;
+    };
+    let expected = expected.as_bytes();
+    let presented = presented.as_bytes();
+    if expected.len() != presented.len() {
+        return OperatorGate::Denied;
+    }
+    if expected.ct_eq(presented).into() {
+        OperatorGate::Open
+    } else {
+        OperatorGate::Denied
+    }
+}
+
+/// `GET /diagnostics`: the operator's help and diagnostics page.
+///
+/// Server-rendered HTML, house style — everything dynamic escaped via
+/// [`html_escape`] (the same helper the claim pages use). The page
+/// names the live state, the bundle's inventory in words, the
+/// download link, and the send-to-developer instructions. It sends
+/// nothing itself: the mailto is a link the operator's own mail
+/// client opens.
+async fn diagnostics_page(
+    State(state): State<Arc<BridgeState>>,
+    headers: HeaderMap,
+) -> Response {
+    match operator_authorised(&state, &headers) {
+        OperatorGate::Open => {}
+        OperatorGate::Closed => return StatusCode::NOT_FOUND.into_response(),
+        OperatorGate::Denied => {
+            return (StatusCode::UNAUTHORIZED, "").into_response();
+        }
+    }
+    // Live state is cheap to read and safe to render: counts and
+    // paths, never key ids, never buyer addresses.
+    let keys_total = state.keys.len();
+    let keys_active = state.keys.active_len();
+    let uptime_secs = state.started_at.elapsed().as_secs();
+    let page = diagnostics_page_html(
+        env!("CARGO_PKG_VERSION"),
+        &state.bind.to_string(),
+        uptime_secs,
+        state.mailer.is_some(),
+        keys_total,
+        keys_active,
+        &state.data_dir,
+    );
+    Html(page).into_response()
+}
+
+/// `GET /diagnostics/bundle`: the tar.gz download.
+///
+/// Collection is synchronous (subprocess spawns, file reads) and runs
+/// under `spawn_blocking` so the runtime's worker threads are not
+/// parked on `journalctl`. The closure moves an `Arc<BridgeState>`
+/// clone so the borrows inside `collect_bundle` are valid for the
+/// blocking task's lifetime; `BridgeState` is `Send + Sync` because
+/// its stores are (the `Mutex<Connection>` and `KeyStore` are the
+/// same primitives the rest of the bridge shares across tasks).
+async fn diagnostics_bundle(
+    State(state): State<Arc<BridgeState>>,
+    headers: HeaderMap,
+) -> Response {
+    match operator_authorised(&state, &headers) {
+        OperatorGate::Open => {}
+        OperatorGate::Closed => return StatusCode::NOT_FOUND.into_response(),
+        OperatorGate::Denied => {
+            return (StatusCode::UNAUTHORIZED, "").into_response();
+        }
+    }
+    // The environment is read here, on the async side, because
+    // `std::env::var_os` is cheap and the blocking side should not
+    // depend on the process environment being static (it is, in
+    // practice, but the boundary is cleaner this way).
+    let env_set: std::collections::BTreeMap<String, bool> = KNOWN_ENV_VARS
+        .iter()
+        .map(|name| ((*name).to_string(), std::env::var_os(name).is_some()))
+        .collect();
+    let operator_paths = vec![
+        ("data dir".to_string(), state.data_dir.clone()),
+        ("key store".to_string(), state.keys_db_path.clone()),
+        ("metering log".to_string(), state.metering_log.clone()),
+    ];
+    let inputs = BundleInputs {
+        data_dir: state.data_dir.clone(),
+        keys_db_path: state.keys_db_path.clone(),
+        metering_log: state.metering_log.clone(),
+        bridge_version: env!("CARGO_PKG_VERSION").to_string(),
+        server_version: codetopo_server::VERSION.to_string(),
+        bind: state.bind,
+        started_at: state.started_at,
+        env_set,
+        operator_paths,
+    };
+    let state_for_task = Arc::clone(&state);
+    let result = tokio::task::spawn_blocking(move || {
+        collect_bundle(&inputs, &state_for_task.keys, &state_for_task.store)
+    })
+    .await;
+    let bundle = match result {
+        Ok(Ok(bundle)) => bundle,
+        Ok(Err(err)) => {
+            // Fail closed: a collection error (including a leak-scan
+            // hit) is a 500 with no body content — the operator reads
+            // the bridge log, not the response.
+            eprintln!("codetopo-bridge: diagnostics bundle failed: {err}");
+            return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response();
+        }
+        Err(_) => {
+            // The blocking task panicked. Same fail-closed answer.
+            eprintln!("codetopo-bridge: diagnostics bundle task panicked");
+            return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response();
+        }
+    };
+    let disposition = format!("attachment; filename=\"{}\"", bundle.filename);
+    let mut response = (StatusCode::OK, bundle.bytes).into_response();
+    let headers = response.headers_mut();
+    headers.insert(CONTENT_TYPE, "application/gzip".parse().unwrap());
+    headers.insert(CONTENT_DISPOSITION, disposition.parse().unwrap());
+    response
+}
+
+/// The diagnostics page, server-rendered. Everything dynamic is
+/// escaped. The page is a static inventory plus a handful of live
+/// figures — it names no key, no buyer, and no secret.
+fn diagnostics_page_html(
+    bridge_version: &str,
+    bind: &str,
+    uptime_secs: u64,
+    email_on: bool,
+    keys_total: usize,
+    keys_active: usize,
+    data_dir: &std::path::Path,
+) -> String {
+    let bridge_version = html_escape(bridge_version);
+    let bind = html_escape(bind);
+    let data_dir = html_escape(&data_dir.display().to_string());
+    let email_state = if email_on { "on" } else { "off" };
+    let uptime = format_uptime(uptime_secs);
+    format!(
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\
+         <title>codetopo bridge diagnostics</title></head><body>\
+         <h1>codetopo bridge diagnostics</h1>\
+         <p>This is the codetopo bridge — the small service that turns \
+         Stripe purchases into codetopo API keys. It listens on \
+         <code>{bind}</code> and writes its state into the same \
+         <code>keys.db</code> the codetopo server reads.</p>\
+         <h2>Live state</h2>\
+         <ul>\
+         <li>Bridge version: <code>{bridge_version}</code></li>\
+         <li>Bind address: <code>{bind}</code></li>\
+         <li>Uptime: {uptime}</li>\
+         <li>Key-delivery email: {email_state}</li>\
+         <li>Keys: {keys_total} total, {keys_active} active</li>\
+         <li>Data directory: <code>{data_dir}</code></li>\
+         </ul>\
+         <h2>What the bundle contains</h2>\
+         <p>One <code>.tar.gz</code> file, assembled in memory, holding:</p>\
+         <ul>\
+         <li><strong>versions.json</strong> — bridge and server versions.</li>\
+         <li><strong>health.json</strong> — the systemd state of the \
+         <code>codetopo-server</code> and <code>codetopo-bridge</code> \
+         units, or a stated note when <code>systemctl</code> is not \
+         available.</li>\
+         <li><strong>config-state.json</strong> — which known \
+         environment variables are set or unset in the bridge \
+         process (names only, never values).</li>\
+         <li><strong>store-health.json</strong> — counts only: \
+         entitlements, deliveries, claim tokens, pending claims, \
+         processed events, and the sizes of the database files. No \
+         row content, no key ids, no buyer addresses.</li>\
+         <li><strong>crash-records.json</strong> — a scan of the \
+         crash-records directory. The binaries do not yet write crash \
+         records (census C-3, proposed 2026-12-19), so today this \
+         section states that plainly.</li>\
+         <li><strong>journal-server.log</strong> and \
+         <strong>journal-bridge.log</strong> — the last 200 \
+         journal lines per unit, with emails, Stripe ids, and secret \
+         values redacted.</li>\
+         <li><strong>metering-tail.jsonl</strong> — the last 200 \
+         metering records, with each record's <code>key_id</code> \
+         field removed.</li>\
+         <li><strong>unit-server.service</strong> and \
+         <strong>unit-bridge.service</strong> — the unit \
+         files, with <code>Environment=</code> values reduced to \
+         variable names and secret-shaped strings redacted.</li>\
+         <li><strong>README.txt</strong> — these send instructions.</li>\
+         <li><strong>manifest.json</strong> — a sha256 and size per \
+         file.</li>\
+         </ul>\
+         <p>The bundle carries operational facts only: never tenant \
+         content, never user data, never secret values.</p>\
+         <h2>Download</h2>\
+         <p><a href=\"/diagnostics/bundle\">Download the diagnostics \
+         bundle</a> (a <code>.tar.gz</code> assembled fresh on each \
+         request).</p>\
+         <h2>Send it to the developer</h2>\
+         <p>Download the bundle, attach it to a new email, and send it \
+         from your own mail client to \
+         <a href=\"mailto:{SUPPORT_EMAIL}?subject=codetopo%20diagnostics%20bundle\">\
+         {SUPPORT_EMAIL}</a>. The bridge itself sends nothing and gains \
+         no network sending path — the mailto link above opens your \
+         mail client; the attachment is your action.</p>\
+         <p>On the box, the diagnostics surface is live only when \
+         <code>CODETOPO_OPERATOR_TOKEN</code> is set on the bridge \
+         process; without it these routes answer <code>404</code>.</p>\
+         </body></html>"
+    )
+}
+
+/// Formats an uptime in whole seconds as a short human string.
+fn format_uptime(secs: u64) -> String {
+    let days = secs / 86_400;
+    let hours = (secs % 86_400) / 3_600;
+    let minutes = (secs % 3_600) / 60;
+    let seconds = secs % 60;
+    if days > 0 {
+        format!("{days}d {hours}h {minutes}m")
+    } else if hours > 0 {
+        format!("{hours}h {minutes}m {seconds}s")
+    } else if minutes > 0 {
+        format!("{minutes}m {seconds}s")
+    } else {
+        format!("{seconds}s")
+    }
 }
 
 /// The claim landing page. The inline script prefills the token from

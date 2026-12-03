@@ -39,6 +39,7 @@ fn rig() -> Rig {
     let state = Arc::new(BridgeState {
         store,
         keys,
+        keys_db_path: db_path.clone(),
         policy: Policy {
             price_id: PRICE.to_string(),
             plan: "hosted".to_string(),
@@ -50,6 +51,11 @@ fn rig() -> Rig {
         },
         webhook_secret: SECRET.to_string(),
         mailer: None,
+        operator_token: None,
+        data_dir: dir.path().to_path_buf(),
+        metering_log: dir.path().join("metering.log"),
+        bind: "127.0.0.1:0".parse().expect("bind"),
+        started_at: std::time::Instant::now(),
     });
     let keys_handle = Arc::new(KeyStore::open(&db_path).expect("key store handle"));
     Rig {

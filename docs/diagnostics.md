@@ -126,23 +126,43 @@ noticing a death is not crash capture: the dying process
 writes no failure record of its own. Panic-hook crash records
 in both binaries are census item C-3, PROPOSED 2026-12-19.
 
-**Bundle.** None, and this surface has no user-side send path
-at all. What exists: the server's root page returns the
-service name, version and documentation links; the bridge's
-`/healthz` returns the bare text "ok" — liveness only; the
-server has no health endpoint, by design. The target shape is
-an operator-side one-action export (versions, configuration
-state, store health, metering and log tails) together with a
-help and diagnostics page for the bridge, which has none of
-its own today. That is census item C-2, dated 2026-12-12.
+**Bundle.** The bundle now exists, in the bridge. The bridge
+serves a help and diagnostics page at `GET /diagnostics` and
+the bundle itself at `GET /diagnostics/bundle`, both gated by
+`CODETOPO_OPERATOR_TOKEN`: when that variable is unset both
+routes answer 404, and when it is set a missing or wrong
+bearer token is a 401, compared in constant time. The bundle
+is a gzip tar assembled in memory, in one action, and
+contains: the bridge and server versions; systemd health for
+both units; configuration state as environment variable
+names with set/unset only, never values; store health as
+counts only (no key ids, no buyer addresses, no row content);
+journal tails for both units with email addresses, Stripe
+tenant ids and secret-shaped strings redacted; the metering
+tail with each record's `key_id` field removed; the unit
+files with `Environment=` values reduced to variable names;
+a crash-records statement (still empty today — see above);
+and a manifest with a sha256 and size per file. A fail-closed
+leak scan runs over the redacted sections before the archive
+is served: if a pattern survives, no bundle is returned. The
+operator downloads the bundle and emails it from their own
+mail app to info@aimlds.org; the send path is that deliberate
+act, and neither service gains a sending role. The server
+gains no new surface from any of this. That is census item
+C-2, dated 2026-12-12 — and, stated honestly, C-2 closes only
+when this build is deployed to the box and read back there;
+the code landing is not the closure.
 
-**Sending evidence today.** Note the time, the endpoint, the
+**Sending evidence today.** Open the bridge's diagnostics
+page (`GET /diagnostics`, with the operator token), download
+the bundle from `GET /diagnostics/bundle`, and attach it to
+an email you send from your own mail app to info@aimlds.org,
+noting the time and the endpoint that misbehaved. The bundle
+is assembled on the bridge and handed to you; nothing leaves
+the box on its own. Until the build is deployed to the box,
+the manual route stands: note the time, the endpoint, the
 request that failed and the response you received, and email
-them to info@aimlds.org; the operator assembles the
-server-side evidence by hand. Under the standard, the
-operator-side export replaces the hand assembly, and the
-operator's own mail app does any sending — the server gains
-no new sending role.
+them instead.
 
 ## Codetopo Agent
 

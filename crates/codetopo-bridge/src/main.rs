@@ -93,9 +93,23 @@ async fn run() -> Result<(), BridgeError> {
         }
     };
 
+    // The metering log path: `CODETOPO_METERING_LOG` if set, else
+    // `<data_dir>/metering.log`. This mirrors the server's own default
+    // shape under its WorkingDirectory — the bridge and the server
+    // agree on the file because they agree on the data dir, and the
+    // bridge's own default names the same file the server writes when
+    // it is not overridden.
+    let metering_log = match std::env::var("CODETOPO_METERING_LOG") {
+        Ok(value) if !value.trim().is_empty() => std::path::PathBuf::from(value.trim()),
+        _ => config.data_dir.join("metering.log"),
+    };
+    let started_at = std::time::Instant::now();
+
+    let diagnostics_enabled = config.operator_token.is_some();
     let state = Arc::new(BridgeState {
         store,
         keys,
+        keys_db_path: config.keys_db_path.clone(),
         policy: Policy {
             price_id: config.price_id.clone(),
             plan: config.plan.clone(),
@@ -104,6 +118,11 @@ async fn run() -> Result<(), BridgeError> {
         },
         webhook_secret: config.webhook_secret.clone(),
         mailer,
+        operator_token: config.operator_token.clone(),
+        data_dir: config.data_dir.clone(),
+        metering_log,
+        bind: config.bind,
+        started_at,
     });
 
     // The periodic sweep shares the state; the stores serialise
@@ -131,6 +150,11 @@ async fn run() -> Result<(), BridgeError> {
             .guardrails_price_id
             .as_deref()
             .unwrap_or("not configured"),
+    );
+    eprintln!(
+        "codetopo-bridge: diagnostics surface {} (operator token {})",
+        if diagnostics_enabled { "enabled" } else { "disabled" },
+        if diagnostics_enabled { "set" } else { "unset" },
     );
     axum::serve(listener, router(state))
         .await
