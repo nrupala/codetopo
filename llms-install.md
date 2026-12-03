@@ -16,7 +16,7 @@ codetopo turns a source repository into a queryable code graph — symbols,
 calls, imports, and structure — and answers structural questions as JSON:
 what calls this function, what breaks if it changes, how two modules
 connect. The MCP server (`codetopo-mcp`) is a stdio JSON-RPC server
-exposing 21 tools (20 atomic + 1 composite) over the same engine as the codetopo CLI and HTTP API.
+exposing 22 tools (21 atomic + 1 composite) over the same engine as the codetopo CLI and HTTP API.
 Indexes are local SQLite databases; nothing leaves the machine.
 
 ## Prerequisites
@@ -92,7 +92,7 @@ JSON-RPC calls.
 3. Call `codetopo_stats` against that index — totals should match the
    index report.
 
-## The 21 tools (20 atomic + 1 composite)
+## The 22 tools (21 atomic + 1 composite)
 
 | Tool | What it answers |
 |---|---|
@@ -117,6 +117,7 @@ JSON-RPC calls.
 | `codetopo_topo_sort` | The safe change order of the graph: topological order of the condensed dependency DAG, cyclic groups reported as groups |
 | `codetopo_render` | The graph drawn: a deterministic layout spec (layered, or force-directed at layout-spec v2) or its SVG drawing |
 | `codetopo_describe_schema` | The schema this server speaks; needs no database |
+| `codetopo_diagnostics_bundle` | The server's own diagnostics bundle (log tail, crash records, state) written to the diagnostics directory for you to send; the server sends nothing |
 
 ## Notes
 

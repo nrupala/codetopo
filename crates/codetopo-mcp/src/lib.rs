@@ -468,6 +468,19 @@ pub fn tool_catalog() -> Vec<Value> {
             "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
             "inputSchema": {"type": "object", "properties": {}, "required": []},
         }),
+        json!({
+            "name": "codetopo_diagnostics_bundle",
+            "title": "Export the diagnostics bundle",
+            "description": "Writes ONE bundle archive with the server's log tail, crash records and state into the diagnostics directory and returns its path. The server sends nothing: attach the file to an email to info@aimlds.org from your own mail app to report a problem.",
+            "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "label": {"type": "string", "description": "Optional bundle label: 1-32 of A-Z a-z 0-9 - _. Refused otherwise."},
+                },
+                "required": [],
+            },
+        }),
     ]
 }
 
@@ -502,8 +515,96 @@ pub fn call_tool(name: &str, args: &Value) -> Result<Value, ToolError> {
         "codetopo_get_symbol" => tool_get_symbol(args),
         "codetopo_search_symbols" => tool_search_symbols(args),
         "codetopo_describe_schema" => Ok(describe_schema()),
+        "codetopo_diagnostics_bundle" => tool_diagnostics_bundle(args),
         other => Err(ToolError::UnknownTool(other.to_string())),
     }
+}
+
+/// A bundle label is 1-32 chars of A-Z a-z 0-9 - _ (no regex).
+fn is_valid_bundle_label(v: &str) -> bool {
+    let n = v.chars().count();
+    (1..=32).contains(&n)
+        && v.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// A tool name is loggable only in the shape real tool names have:
+/// ^[a-z_][a-z0-9_]{0,63}$. Anything else is logged as `<invalid>` —
+/// the raw value never reaches the log (log-injection guard).
+fn validate_tool_name(v: &str) -> Option<String> {
+    let mut chars = v.chars();
+    let first = chars.next()?;
+    if !(first.is_ascii_lowercase() || first == '_') || v.chars().count() > 64 {
+        return None;
+    }
+    if !chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') {
+        return None;
+    }
+    Some(v.to_string())
+}
+
+/// `codetopo_diagnostics_bundle` — the MCP surface's diagnostics leg.
+/// Writes the bundle inside the diagnostics directory (no path
+/// argument exists, so a client cannot steer the write) and returns
+/// its path for the user's own mail app to send.
+fn tool_diagnostics_bundle(args: &Value) -> Result<Value, ToolError> {
+    let label: Option<String> = match args.get("label") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(v)) => {
+            if !is_valid_bundle_label(v) {
+                return Err(ToolError::MissingParam(
+                    "label (use 1-32 of A-Z a-z 0-9 - _)".to_string(),
+                ));
+            }
+            Some(v.clone())
+        }
+        Some(_) => {
+            return Err(ToolError::MissingParam(
+                "label (use 1-32 of A-Z a-z 0-9 - _)".to_string(),
+            ))
+        }
+    };
+
+    let dir = codetopo_cli::diag::diag_dir();
+    dir.ensure().map_err(|e| ToolError::Cli(codetopo_cli::CliError::from(e)))?;
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let filename = match &label {
+        Some(l) => format!("codetopo-mcp-{l}-{secs}.tar.gz"),
+        None => format!("codetopo-mcp-{secs}.tar.gz"),
+    };
+    let out = dir.bundles().join(&filename);
+    let state = json!({
+        "surface": "codetopo-mcp",
+        "version": env!("CARGO_PKG_VERSION"),
+    });
+    codetopo_cli::diag::collect_bundle(&dir, "codetopo-mcp", &state, &out)
+        .map_err(|e| ToolError::Cli(codetopo_cli::CliError::from(e)))?;
+
+    // Confinement proof: the returned path must live under bundles/.
+    let canon_path = std::fs::canonicalize(&out).map_err(|e| {
+        ToolError::Cli(codetopo_cli::CliError::from(e))
+    })?;
+    let canon_bundles = std::fs::canonicalize(dir.bundles()).map_err(|e| {
+        ToolError::Cli(codetopo_cli::CliError::from(e))
+    })?;
+    if !canon_path.starts_with(&canon_bundles) {
+        return Err(ToolError::MissingParam(
+            "bundle path escaped the diagnostics directory".to_string(),
+        ));
+    }
+    let bytes = std::fs::metadata(&canon_path)
+        .map(|m| m.len())
+        .unwrap_or(0);
+    Ok(json!({
+        "path": canon_path.to_string_lossy(),
+        "bundle_name": filename,
+        "bytes": bytes,
+        "surface": "codetopo-mcp",
+        "send": "attach this file to an email to info@aimlds.org \u{2014} the server sends nothing",
+    }))
 }
 
 /// Which core query a closure tool wraps. The three share an argument shape
@@ -972,6 +1073,52 @@ fn error_response(id: Value, code: i64, message: &str) -> Value {
 /// malformed line, which is answered with a null-id `-32700` so the client
 /// learns its frame was wrong instead of waiting for a reply.
 pub fn handle_line(line: &str) -> Option<Value> {
+    // Ship-evidence logging: one line per request to the MCP log
+    // file — method, tool name (validated shape only), outcome,
+    // duration. Arguments and the raw line are never logged.
+    let started = std::time::Instant::now();
+    let parsed: Option<Value> = serde_json::from_str(line).ok();
+    let method = parsed
+        .as_ref()
+        .and_then(|v| v.get("method"))
+        .and_then(Value::as_str)
+        .unwrap_or("unparseable")
+        .to_string();
+    let tool: Option<String> = if method == "tools/call" {
+        let raw = parsed
+            .as_ref()
+            .and_then(|v| v.get("params"))
+            .and_then(|p| p.get("name"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        Some(validate_tool_name(raw).unwrap_or_else(|| "<invalid>".to_string()))
+    } else {
+        None
+    };
+    let response = handle_line_inner(line);
+    let is_error = match &response {
+        Some(v) => {
+            v.get("error").is_some()
+                || v.pointer("/result/isError").and_then(Value::as_bool) == Some(true)
+        }
+        None => false,
+    };
+    let ms = started.elapsed().as_millis().to_string();
+    let dir = codetopo_cli::diag::diag_dir();
+    let mut fields: Vec<(&str, &str)> = vec![
+        ("method", method.as_str()),
+        ("outcome", if is_error { "error" } else { "ok" }),
+        ("duration_ms", ms.as_str()),
+        ("version", env!("CARGO_PKG_VERSION")),
+    ];
+    if let Some(t) = tool.as_deref() {
+        fields.push(("tool", t));
+    }
+    codetopo_cli::diag::log_line(&dir, "codetopo-mcp", &fields);
+    response
+}
+
+fn handle_line_inner(line: &str) -> Option<Value> {
     match serde_json::from_str::<Value>(line) {
         Ok(request) => handle_request(&request),
         Err(err) => Some(error_response(
@@ -1033,9 +1180,9 @@ mod tests {
     // -- catalogue ---------------------------------------------------------
 
     #[test]
-    fn catalogue_lists_twenty_one_tools() {
+    fn catalogue_lists_twenty_two_tools() {
         let catalog = tool_catalog();
-        assert_eq!(catalog.len(), 21, "expected 21 tools: {catalog:?}");
+        assert_eq!(catalog.len(), 22, "expected 22 tools: {catalog:?}");
 
         let names: Vec<&str> = catalog
             .iter()
@@ -1065,6 +1212,7 @@ mod tests {
                 "codetopo_get_symbol",
                 "codetopo_search_symbols",
                 "codetopo_describe_schema",
+                "codetopo_diagnostics_bundle",
             ]
         );
         for tool in &catalog {
@@ -1417,7 +1565,7 @@ mod tests {
         assert_eq!(response["id"], 7);
         assert_eq!(
             response["result"]["tools"].as_array().expect("tools").len(),
-            21
+            22
         );
     }
 

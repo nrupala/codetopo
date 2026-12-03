@@ -351,9 +351,82 @@ enum Commands {
         #[arg(long)]
         allow_unverified: bool,
     },
+    /// Local ship-evidence diagnostics: show the diagnostics state, or
+    /// export the troubleshooting bundle. Everything stays on this
+    /// machine — the program sends nothing.
+    Diag {
+        #[command(subcommand)]
+        action: DiagAction,
+    },
 }
 
-fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
+/// Subcommands for `codetopo diag`.
+#[derive(Subcommand)]
+enum DiagAction {
+    /// Print the local diagnostics summary: where the diagnostics
+    /// directory is, the log, and the crash records on file.
+    Show,
+    /// Write ONE bundle archive holding the log tail, the crash
+    /// records and the app state, and print its path.
+    ///
+    /// The program sends nothing. To report a problem, attach the
+    /// resulting file to an email to info@aimlds.org from your own
+    /// mail app.
+    Bundle {
+        /// Output path for the archive (default: a timestamped name
+        /// in the diagnostics bundles directory).
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+}
+
+/// The clap-resolved subcommand path, for the diagnostics log line.
+/// Names only — never argument values.
+fn command_name(cmd: &Commands) -> &'static str {
+    match cmd {
+        Commands::Index { .. } => "index",
+        Commands::Descendants { .. } => "descendants",
+        Commands::Ancestors { .. } => "ancestors",
+        Commands::BlastRadius { .. } => "blast-radius",
+        Commands::Path { .. } => "path",
+        Commands::Rank { .. } => "rank",
+        Commands::DiagnoseHotspot { .. } => "diagnose-hotspot",
+        Commands::Metrics { .. } => "metrics",
+        Commands::Communities { .. } => "communities",
+        Commands::TopoSort { .. } => "toposort",
+        Commands::History { .. } => "history",
+        Commands::Diff { .. } => "diff",
+        Commands::Stats { .. } => "stats",
+        Commands::Render { .. } => "render",
+        Commands::Verify { .. } => "verify",
+        Commands::Diagnostics { .. } => "diagnostics",
+        Commands::Neighborhood { .. } => "neighborhood",
+        Commands::Symbol { .. } => "symbol",
+        Commands::Search { .. } => "search",
+        Commands::Schema { .. } => "schema",
+        Commands::Snapshot { .. } => "snapshot",
+        Commands::Restore { .. } => "restore",
+        Commands::VerifyProof { .. } => "verify-proof",
+        Commands::Diag { action } => match action {
+            DiagAction::Show => "diag show",
+            DiagAction::Bundle { .. } => "diag bundle",
+        },
+    }
+}
+
+fn diag_crash_count(dir: &codetopo_cli::diag::DiagDir) -> u64 {
+    std::fs::read_dir(dir.crash_records())
+        .map(|rd| rd.filter_map(|e| e.ok()).count() as u64)
+        .unwrap_or(0)
+}
+
+fn diag_log_bytes(dir: &codetopo_cli::diag::DiagDir) -> u64 {
+    std::fs::metadata(dir.log_path("codetopo"))
+        .map(|m| m.len())
+        .unwrap_or(0)
+}
+
+fn run(cli: Cli, dir: &codetopo_cli::diag::DiagDir) -> Result<(), codetopo_cli::CliError> {
     match cli.command {
         Commands::Index {
             repo,
@@ -1071,13 +1144,63 @@ fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
             let key = resolve_hmac_key(hmac_key.as_deref());
             verify_proof_file(&snapshot, key.as_deref(), allow_unverified)?;
         }
+        Commands::Diag { action } => match action {
+            DiagAction::Show => {
+                print!("{}", codetopo_cli::diag::render_show(dir, "codetopo"));
+            }
+            DiagAction::Bundle { out } => {
+                let _ = dir.ensure();
+                let secs = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let out_path = match out {
+                    Some(p) => p,
+                    None => dir.bundles().join(format!("codetopo-bundle-{secs}.tar.gz")),
+                };
+                let state = serde_json::json!({
+                    "surface": "codetopo",
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "crash_count": diag_crash_count(dir),
+                    "log_bytes": diag_log_bytes(dir),
+                });
+                codetopo_cli::diag::collect_bundle(dir, "codetopo", &state, &out_path)?;
+                println!("bundle: {}", out_path.display());
+                println!(
+                    "send: attach this file to an email to info@aimlds.org (the program sends nothing)"
+                );
+            }
+        },
     }
     Ok(())
 }
 
 fn main() {
+    // The panic hook goes in before anything else: a crash anywhere
+    // below must leave its record.
+    let prev = std::panic::take_hook();
+    let dir = codetopo_cli::diag::diag_dir();
+    codetopo_cli::diag::install_panic_hook(dir.clone(), "codetopo", prev);
+
     let cli = Cli::parse();
-    if let Err(e) = run(cli) {
+    let started = std::time::Instant::now();
+    let name = command_name(&cli.command);
+    let result = run(cli, &dir);
+
+    let ms = started.elapsed().as_millis().to_string();
+    let outcome = if result.is_ok() { "ok" } else { "error" };
+    codetopo_cli::diag::log_line(
+        &dir,
+        "codetopo",
+        &[
+            ("cmd", name),
+            ("outcome", outcome),
+            ("duration_ms", &ms),
+            ("version", env!("CARGO_PKG_VERSION")),
+        ],
+    );
+
+    if let Err(e) = result {
         eprintln!("codetopo: error: {e}");
         std::process::exit(e.exit_code());
     }

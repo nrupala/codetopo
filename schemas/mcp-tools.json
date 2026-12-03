@@ -616,6 +616,26 @@
       },
       "name": "codetopo_describe_schema",
       "title": "Describe the schema"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Writes ONE bundle archive with the server's log tail, crash records and state into the diagnostics directory and returns its path. The server sends nothing: attach the file to an email to info@aimlds.org from your own mail app to report a problem.",
+      "inputSchema": {
+        "properties": {
+          "label": {
+            "description": "Optional bundle label: 1-32 of A-Z a-z 0-9 - _. Refused otherwise.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "codetopo_diagnostics_bundle",
+      "title": "Export the diagnostics bundle"
     }
   ]
 }
