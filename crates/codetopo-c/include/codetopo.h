@@ -70,7 +70,11 @@
  *     describe_schema  {} — needs no graph data.
  *     stats            {}
  *     search_symbols   {"query": "...", "limit": 20}
- *     get_symbol       {"node": "<id>"}
+ *     get_symbol       {"node": "<id>", "limit": 20, "expand": false}
+ *                        — the counted envelope: each edge group is
+ *                        bounded at `limit` with the true totals
+ *                        stated; "expand": true returns the complete
+ *                        dossier.
  *     descendants      {"node": "<id>", "limit": 20, "expand": false}
  *     ancestors        {"node": "<id>", "limit": 20, "expand": false}
  *     blast_radius     {"node": "<id>", "limit": 20, "expand": false}

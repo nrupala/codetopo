@@ -157,7 +157,7 @@ export declare class Codetopo {
     query: string,
     limitOrOptions?: number | { limit?: number }
   ): { query: string; total: number; results: GraphNode[] };
-  getSymbol(id: string): JsonObject;
+  getSymbol(id: string, options?: { limit?: number; expand?: boolean }): JsonObject;
   descendants(id: string, options?: { limit?: number; expand?: boolean }): ClosureAnswer;
   ancestors(id: string, options?: { limit?: number; expand?: boolean }): ClosureAnswer;
   blastRadius(id: string, options?: { limit?: number; expand?: boolean }): ClosureAnswer;

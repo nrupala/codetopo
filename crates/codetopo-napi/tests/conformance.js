@@ -162,6 +162,40 @@ async function f2() {
   assert.strictEqual(topo.diagnostics().total, 2);
   ok('F2 quarry (package files): 26 nodes / 33 edges / 2 diagnostics exactly');
 
+  // Cycle 6: getSymbol answers with the counted envelope — bounded
+  // per group by default with the true totals stated, the complete
+  // dossier under expand, and unknown options refused.
+  const someId = topo.snapshot().nodes[0].id;
+  const bounded = topo.getSymbol(someId);
+  assert.strictEqual(bounded.total, bounded.outgoing_count + bounded.incoming_count, 'envelope total is the true count');
+  assert.strictEqual(bounded.limit, 20, 'default limit 20');
+  assert.strictEqual(bounded.expand, false);
+  assert.ok(bounded.group_totals && bounded.group_totals.outgoing && bounded.group_totals.incoming, 'group totals stated');
+  for (const direction of ['outgoing', 'incoming']) {
+    for (const edges of Object.values(bounded[direction])) {
+      assert.ok(edges.length <= 20, 'each group within the limit');
+    }
+  }
+  const oneEach = topo.getSymbol(someId, { limit: 1 });
+  for (const direction of ['outgoing', 'incoming']) {
+    for (const edges of Object.values(oneEach[direction])) {
+      assert.ok(edges.length <= 1, 'limit 1 bounds every group at one');
+    }
+  }
+  const full = topo.getSymbol(someId, { expand: true });
+  assert.strictEqual(full.truncated, false, 'expand is never truncated');
+  let shownFull = 0;
+  for (const direction of ['outgoing', 'incoming']) {
+    for (const edges of Object.values(full[direction])) shownFull += edges.length;
+  }
+  assert.strictEqual(shownFull, full.total, 'expand shows the complete dossier');
+  assert.throws(
+    () => topo.getSymbol(someId, { bogus: 1 }),
+    (err) => err.code === 'invalid_param',
+    'getSymbol refuses an unknown option'
+  );
+  ok('F2 quarry: getSymbol counted envelope (bounded default, expand complete, options strict)');
+
   // The full-directory form: indexing the fixture directory also
   // indexes its README (Markdown is a supported surface) — the
   // fixture README's own full-directory arithmetic, 29 / 36.

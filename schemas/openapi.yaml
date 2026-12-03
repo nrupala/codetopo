@@ -470,10 +470,16 @@ paths:
         `contains` edges are excluded (containment is hierarchy, not
         dependency). The same object serves the CLI's `symbol` command
         and the MCP `codetopo_get_symbol` tool. An unknown node is
-        `404 unknown_node`.
+        `404 unknown_node`. The answer is the counted envelope every
+        surface gives: each edge group is bounded at `limit` per
+        group (default 20) with the true `total` and every group's
+        total stated beside the lists, and `expand=true` returns
+        the complete dossier.
       parameters:
         - $ref: '#/components/parameters/IndexId'
         - $ref: '#/components/parameters/NodeParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/ExpandParam'
       responses:
         '200':
           description: The node.
@@ -1062,7 +1068,8 @@ components:
       required: false
       description: |
         `true` returns the full id list; `false` (the default) returns at most
-        `limit` ids and sets `truncated`. The value is trimmed, then matched
+        `limit` ids and sets `truncated`. The value is trimmed, then matched On `/symbol`, `true` returns the
+        complete dossier instead of the bounded envelope.
         case-sensitively against `true` or `false`; anything else is
         `invalid_param`.
       schema:
@@ -1080,7 +1087,9 @@ components:
         rather than silently clamped, so a client asking for 1 000 000 learns
         that it did not get 1 000 000. An empty value means the default, which
         keeps a client that templates optional parameters from failing on the
-        empty string.
+        empty string. On `/symbol` the same value bounds each edge group
+        independently (per-group, matching the CLI `--limit`), not the
+        whole answer.
       schema:
         type: integer
         minimum: 1
@@ -1501,7 +1510,8 @@ components:
         by kind within each direction, with the totals stated before the
         lists. `contains` edges are excluded — containment is hierarchy,
         not dependency (CODE_SCHEMA §1.4).
-      required: [index_id, node, outgoing, incoming, outgoing_count, incoming_count]
+      required: [index_id, node, outgoing, incoming, outgoing_count, incoming_count,
+                 total, limit, truncated, expand, group_totals]
       properties:
         index_id:
           type: string
@@ -1527,6 +1537,38 @@ components:
         incoming_count:
           type: integer
           minimum: 0
+        total:
+          type: integer
+          minimum: 0
+          description: The true edge total before bounding (outgoing_count + incoming_count).
+        limit:
+          type: integer
+          minimum: 0
+          description: The per-group limit in force.
+        truncated:
+          type: boolean
+          description: Whether any group was cut by the limit.
+        expand:
+          type: boolean
+          description: Whether the complete dossier was requested and returned.
+        group_totals:
+          type: object
+          description: The true size of each edge group before bounding, by direction.
+          properties:
+            outgoing:
+              type: object
+              additionalProperties:
+                type: integer
+                minimum: 0
+            incoming:
+              type: object
+              additionalProperties:
+                type: integer
+                minimum: 0
+        measurements:
+          type: object
+          description: The node's measured facts (CODE_SCHEMA §9), present only where measured.
+          additionalProperties: true
     DiagnosticsResponse:
       type: object
       required: [index_id, total, diagnostics]

@@ -21,7 +21,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{header::AUTHORIZATION, Method, Request, StatusCode};
 use axum::Router;
-use codetopo_cli::{load_graph_from_db, render_path};
+use codetopo_cli::{dossier_value, load_graph_from_db, render_path};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -1310,17 +1310,102 @@ async fn query_routes_refuse_unknown_parameters() {
         );
     }
 
-    // `symbol` declares only `node`: the closure parameters it shares
-    // a decoding struct with are refused there, not silently dropped.
+    // `symbol` declares `node` plus the closure pair: `expand` and
+    // `limit` are honoured there (cycle 6), not refused — the
+    // refusal above covers genuinely unknown parameters only.
     let (status, body) = harness
         .get(&format!("/v1/graphs/{index_id}/symbol?node={enc}&expand=true"))
         .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "symbol expand: {body}");
-    assert_eq!(body["error"], "invalid_param");
-    assert!(
-        body["message"].as_str().expect("message").contains("expand"),
-        "the refusal names `expand`: {body}"
-    );
+    assert_eq!(status, StatusCode::OK, "symbol expand: {body}");
+    assert_eq!(body["expand"], true);
+}
+
+/// The symbol route answers with the shared counted envelope
+/// (cycle 6): bounded per group by default with the true totals
+/// stated, the complete dossier under `expand=true`, and the
+/// closure routes' own discipline for bad parameter values.
+#[tokio::test]
+async fn symbol_answers_with_the_counted_envelope() {
+    let harness = Harness::new();
+    let report = harness.index_fixture().await;
+    let index_id = report["index_id"].as_str().expect("index_id").to_string();
+    let graph = load_graph_from_db(&harness.db(&index_id)).expect("load graph");
+    let a_fn = graph
+        .nodes()
+        .find(|n| n.kind == codetopo_core::NodeKind::Function)
+        .expect("fixture has a function")
+        .clone();
+    let dossier = graph.dossier(&a_fn.id).expect("dossier");
+    let raw = serde_json::to_value(&dossier).expect("dossier serializes");
+    let enc = urlencode(&a_fn.id);
+    let total = (dossier.outgoing_count + dossier.incoming_count) as u64;
+
+    // Default: the envelope fields are present, the totals are the
+    // dossier's true counts, and the per-group totals sum to them.
+    let (status, body) = harness
+        .get(&format!("/v1/graphs/{index_id}/symbol?node={enc}"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "symbol: {body}");
+    assert_eq!(body["index_id"], index_id);
+    assert_eq!(body["total"], total);
+    assert_eq!(body["limit"], 20);
+    assert_eq!(body["expand"], false);
+    for (direction, count) in [
+        ("outgoing", dossier.outgoing_count),
+        ("incoming", dossier.incoming_count),
+    ] {
+        let sum: u64 = body["group_totals"][direction]
+            .as_object()
+            .expect("group totals")
+            .values()
+            .map(|n| n.as_u64().expect("count"))
+            .sum();
+        assert_eq!(sum, count as u64, "{direction} group totals");
+        for edges in body[direction].as_object().expect("groups").values() {
+            assert!(edges.as_array().expect("edges").len() <= 20);
+        }
+    }
+
+    // A small limit bounds every group at that limit.
+    let (status, body) = harness
+        .get(&format!("/v1/graphs/{index_id}/symbol?node={enc}&limit=1"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "symbol limit=1: {body}");
+    assert_eq!(body["limit"], 1);
+    for direction in ["outgoing", "incoming"] {
+        for edges in body[direction].as_object().expect("groups").values() {
+            assert!(edges.as_array().expect("edges").len() <= 1);
+        }
+    }
+
+    // expand=true: the complete dossier, field-for-field.
+    let (status, body) = harness
+        .get(&format!("/v1/graphs/{index_id}/symbol?node={enc}&expand=true"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "symbol expand: {body}");
+    assert_eq!(body["truncated"], false);
+    for key in ["node", "outgoing", "incoming", "outgoing_count", "incoming_count", "measurements"] {
+        assert_eq!(body[key], raw[key], "expand field {key}");
+    }
+
+    // Bad values are the closure discipline: 400 invalid_param
+    // naming the parameter.
+    for (query, parameter) in [
+        ("limit=0", "limit"),
+        ("limit=abc", "limit"),
+        ("limit=1001", "limit"),
+        ("expand=maybe", "expand"),
+    ] {
+        let (status, body) = harness
+            .get(&format!("/v1/graphs/{index_id}/symbol?node={enc}&{query}"))
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "symbol {query}: {body}");
+        assert_eq!(body["error"], "invalid_param", "symbol {query}: {body}");
+        assert!(
+            body["message"].as_str().expect("message").contains(parameter),
+            "the refusal names `{parameter}`: {body}"
+        );
+    }
 }
 
 /// The no-parameter routes refuse any parameter the same way: they
@@ -1563,9 +1648,10 @@ async fn diff_route_matches_the_shared_diff() {
     assert_eq!(status, StatusCode::NOT_FOUND, "unknown other must 404");
 }
 
-/// The symbol route returns the core dossier (node + incident edges +
-/// counts) — the same object the CLI prints and the MCP tool returns,
-/// plus `index_id`.
+/// The symbol route returns the core dossier under the shared
+/// counted envelope (cycle 6) — bounded per group by default,
+/// complete under `expand=true` — the same object the CLI prints
+/// and the MCP tool returns, plus `index_id`.
 #[tokio::test]
 async fn symbol_route_returns_the_core_dossier() {
     let harness = Harness::new();
@@ -1573,6 +1659,10 @@ async fn symbol_route_returns_the_core_dossier() {
     let index_id = report["index_id"].as_str().expect("index_id").to_string();
     let graph = load_graph_from_db(&harness.db(&index_id)).expect("load graph");
     for node in graph.nodes() {
+        let dossier = graph.dossier(&node.id).expect("dossier");
+        let core = serde_json::to_value(&dossier).expect("dossier serializes");
+
+        // Default: the envelope form of the core dossier.
         let (status, body) = harness
             .get(&format!("/v1/graphs/{index_id}/symbol?node={}", node.id))
             .await;
@@ -1583,8 +1673,23 @@ async fn symbol_route_returns_the_core_dossier() {
             .expect("object")
             .remove("index_id")
             .expect("index_id present");
-        let core = serde_json::to_value(graph.dossier(&node.id).expect("dossier"))
-            .expect("dossier serializes");
-        assert_eq!(via_http, core, "dossier parity for {}", node.id);
+        assert_eq!(
+            via_http,
+            dossier_value(&dossier, 20, false),
+            "envelope parity for {}",
+            node.id
+        );
+
+        // expand=true: envelope fields aside, the complete dossier.
+        let (status, body) = harness
+            .get(&format!("/v1/graphs/{index_id}/symbol?node={}&expand=true", node.id))
+            .await;
+        assert_eq!(status, StatusCode::OK, "symbol expand {}: {body}", node.id);
+        let mut via_http = body.clone();
+        let obj = via_http.as_object_mut().expect("object");
+        for key in ["index_id", "total", "limit", "truncated", "expand", "group_totals"] {
+            obj.remove(key).expect("envelope field present");
+        }
+        assert_eq!(via_http, core, "expand parity for {}", node.id);
     }
 }

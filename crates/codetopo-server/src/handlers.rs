@@ -1098,10 +1098,14 @@ async fn neighborhood(
     })))
 }
 
-/// `GET /v1/graphs/{id}/symbol?node=` — one node in full: the DESIGN §3
-/// dossier (the node, its incident edges grouped by kind and direction,
-/// and the counts), serialized by the core type itself so the CLI and
-/// MCP answers are the same object plus `index_id`.
+/// `GET /v1/graphs/{id}/symbol?node=&limit=&expand=` — one node's
+/// DESIGN §3 dossier (the node, its incident edges grouped by kind
+/// and direction, and the counts), answered with the shared counted
+/// envelope ([`codetopo_cli::dossier_value`]) plus `index_id`, so
+/// the HTTP answer is the CLI and MCP object under the same
+/// bounding: each edge group is capped at `limit` per group
+/// (default 20), the true totals are stated, and `expand=true`
+/// returns the complete dossier.
 async fn symbol(
     State(state): State<AppState>,
     Extension(key): Extension<KeyId>,
@@ -1109,26 +1113,19 @@ async fn symbol(
     RawQuery(raw_query): RawQuery,
     Query(query): Query<ClosureQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    // The dossier route declares only `node` (the OpenAPI contract);
-    // the closure struct it reuses for decoding also carries
-    // `expand`/`limit`, which this route never honoured — refusing
-    // them is the point of the check, not an accident of the struct.
-    reject_unknown_params(raw_query.as_deref(), "/symbol", &["node"])?;
+    // The route declares `node` plus the closure pair (the OpenAPI
+    // contract); the values are validated by the closure routes'
+    // own parser, so a bad `limit`/`expand` is the same
+    // `invalid_param` here as there.
+    reject_unknown_params(raw_query.as_deref(), "/symbol", &CLOSURE_PARAMS)?;
     enforce_tenancy(&state, &index_id, &key)?;
-    let node_id = query
-        .node
-        .as_deref()
-        .map(str::trim)
-        .filter(|raw| !raw.is_empty())
-        .ok_or_else(|| ApiError::missing_param("node"))?
-        .to_string();
+    let params = closure_params(&query)?;
     let db = state.db_path(&index_id);
     let graph = load_graph_blocking(&db, &index_id)?;
     let dossier = graph
-        .dossier(&node_id)
-        .ok_or_else(|| ApiError::unknown_node(&node_id))?;
-    let mut value = serde_json::to_value(&dossier)
-        .map_err(|err| ApiError::internal(format!("dossier does not serialize: {err}")))?;
+        .dossier(&params.node)
+        .ok_or_else(|| ApiError::unknown_node(&params.node))?;
+    let mut value = codetopo_cli::dossier_value(&dossier, params.limit, params.expand);
     value["index_id"] = json!(index_id);
     Ok(Json(value))
 }

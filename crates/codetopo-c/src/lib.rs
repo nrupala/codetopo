@@ -522,8 +522,13 @@ fn query_inner(handle: &codetopo_graph, op: &str, args: &Value) -> Result<Value,
             let dossier = graph
                 .dossier(&id)
                 .ok_or_else(|| CError::new("unknown_symbol", format!("unknown id '{id}': not present in the graph")))?;
-            serde_json::to_value(dossier)
-                .map_err(|e| CError::internal(format!("dossier does not serialize: {e}")))
+            // The shared counted envelope (cycle 4/6): bounded per
+            // group at `limit` (default 20) with the true totals
+            // stated, or the complete dossier with `expand` — the
+            // same answer the CLI and MCP surfaces give.
+            let limit = opt_usize(args, "limit", 20)?;
+            let expand = opt_bool(args, "expand")?;
+            Ok(codetopo_cli::dossier_value(&dossier, limit, expand))
         }
         "descendants" | "ancestors" | "blast_radius" => {
             let id = req_str(args, "node", &["id"])?;
@@ -1021,6 +1026,78 @@ mod tests {
         assert_eq!(diff["removed_nodes"].as_array().map(Vec::len), Some(0), "diff: {diff}");
 
         free_graph(loaded);
+    }
+
+    /// Cycle 6: `get_symbol` answers with the shared counted
+    /// envelope — bounded per group by default with the true
+    /// totals stated, and the complete dossier under `expand`.
+    #[test]
+    fn get_symbol_answers_with_the_counted_envelope() {
+        let (_dir, _db, handle) = quarry_handle();
+        // The fixture's highest-degree node, taken from the graph
+        // itself so the test does not hardcode a fixture id.
+        let graph = unsafe { &(*handle).graph };
+        let node = graph
+            .nodes()
+            .max_by_key(|n| {
+                let d = graph.dossier(&n.id).expect("dossier");
+                d.outgoing_count + d.incoming_count
+            })
+            .expect("fixture has nodes")
+            .id
+            .clone();
+        let dossier = graph.dossier(&node).expect("dossier");
+        let raw = serde_json::to_value(&dossier).expect("dossier serializes");
+        let total = dossier.outgoing_count + dossier.incoming_count;
+        let args = |extra: &str| format!("{{\"node\": \"{node}\"{extra}}}");
+
+        // Default: envelope present, limit 20, totals true.
+        let out = query(handle, "get_symbol", &args(""));
+        assert_eq!(out["total"], total, "default: {out}");
+        assert_eq!(out["limit"], 20, "default: {out}");
+        assert_eq!(out["expand"], false, "default: {out}");
+        for (direction, groups) in [
+            ("outgoing", &dossier.outgoing),
+            ("incoming", &dossier.incoming),
+        ] {
+            let sum: usize = out["group_totals"][direction]
+                .as_object()
+                .expect("group totals")
+                .values()
+                .map(|n| n.as_u64().expect("count") as usize)
+                .sum();
+            assert_eq!(sum, groups.values().map(Vec::len).sum::<usize>());
+            for (kind, edges) in out[direction].as_object().expect("groups") {
+                assert_eq!(edges.as_array().expect("edges").len(), groups[kind].len().min(20));
+            }
+        }
+
+        // limit=1 bounds every group at one edge.
+        let out = query(handle, "get_symbol", &args(", \"limit\": 1"));
+        assert_eq!(out["limit"], 1, "limit=1: {out}");
+        let mut shown = 0usize;
+        for direction in ["outgoing", "incoming"] {
+            for edges in out[direction].as_object().expect("groups").values() {
+                let len = edges.as_array().expect("edges").len();
+                assert!(len <= 1);
+                shown += len;
+            }
+        }
+        assert_eq!(out["truncated"], shown < total, "limit=1: {out}");
+
+        // expand: the complete dossier, field-for-field.
+        let out = query(handle, "get_symbol", &args(", \"expand\": true"));
+        assert_eq!(out["expand"], true, "expand: {out}");
+        assert_eq!(out["truncated"], false, "expand: {out}");
+        for key in ["node", "outgoing", "incoming", "outgoing_count", "incoming_count", "measurements"] {
+            assert_eq!(out[key], raw[key], "expand field {key}");
+        }
+
+        // A wrong-typed limit is the surface's invalid_param.
+        let e = query_err(handle, "get_symbol", &args(", \"limit\": \"many\""));
+        assert_eq!(e["code"], "invalid_param", "err: {e}");
+
+        free_graph(handle);
     }
 
     #[test]
