@@ -538,12 +538,20 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "One node in full - kind, location, tier, defines and refs - plus its incident edges grouped by kind and direction, with counts (containment excluded). Errors when the id is unknown.",
+      "description": "One node in full - kind, location, tier, defines and refs - plus its incident edges grouped by kind and direction, with counts (containment excluded). Edge groups are bounded at limit entries per group (default 20); the answer states the true total, each group's total, and whether it was truncated - expand returns the complete dossier. Errors when the id is unknown.",
       "inputSchema": {
         "properties": {
           "db_path": {
             "description": "Path to the index database.",
             "type": "string"
+          },
+          "expand": {
+            "description": "Return the complete dossier, every incident edge. Default false.",
+            "type": "boolean"
+          },
+          "limit": {
+            "description": "Maximum edges returned per kind group. Default 20.",
+            "type": "integer"
           },
           "node": {
             "description": "Node id to fetch.",
@@ -565,12 +573,16 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Find symbols by name (case-insensitive substring of the label) - the discovery step before the exact-id queries.",
+      "description": "Find symbols by name (case-insensitive substring of the label) - the discovery step before the exact-id queries. The answer states the true total match count and whether the results were truncated at limit; expand returns every match.",
       "inputSchema": {
         "properties": {
           "db_path": {
             "description": "Path to the index database.",
             "type": "string"
+          },
+          "expand": {
+            "description": "Return every match, ignoring limit. Default false.",
+            "type": "boolean"
           },
           "limit": {
             "description": "Maximum results (default 20).",

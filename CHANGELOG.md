@@ -37,6 +37,27 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
 
 ## [Unreleased]
 
+- **Returned-volume discipline for `search` and `symbol`** (synthesis
+  loop cycle 4, closing the agent-economics trace's headline finding).
+  `search` (CLI + MCP) now reports the TRUE match count: the counted
+  core search keeps the pre-truncation total, and the answer states
+  `total`, `limit`, `truncated`, and `expand` beside the ranked hits —
+  previously `total` was the post-truncation count (a search for
+  "Context" on pallets/click reported 20 of a true 176). `symbol`
+  (CLI) and `codetopo_get_symbol` (MCP) gain `--limit` / `limit`
+  (default 20, per edge group) and `--expand` / `expand`: the dossier
+  answer carries the node, counts, and measurements in full, bounds
+  each edge group, and states the true total, every group's total,
+  and whether it was truncated. The complete measured set remains one
+  explicit request away on both commands. The same true-total fix
+  applies to `search` on the HTTP, C FFI, and napi surfaces (value
+  only; their shapes are unchanged). Named gap: the HTTP, C FFI, and
+  napi symbol answers still serialize the raw dossier unbounded, and
+  only the CLI and MCP answers carry the envelope fields. Re-measured on the trace's target (pallets/click @
+  08b803cf): the trace protocol's returned volume falls from 74,709
+  bytes / 19,929 total tokens to 52,919 bytes / 13,812 total tokens
+  (−29% / −31%), the symbol call alone from 29,324 to 7,330 bytes —
+  with every answer's correctness unchanged.
 - **Hosted diagnostics bundle and bridge diagnostics page (census
   item C-2).** The bridge gains `GET /diagnostics` (a help and
   diagnostics page) and `GET /diagnostics/bundle` (the full

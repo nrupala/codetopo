@@ -1613,12 +1613,14 @@ async fn search(
     };
     let db = state.db_path(&index_id);
     let graph = load_graph_blocking(&db, &index_id)?;
-    let hits = graph.search_symbols(&q, limit);
+    // The counted search: `total` is the true match count, never the
+    // post-truncation count (CODE_SCHEMA §6).
+    let counted = graph.search_symbols_counted(&q, limit);
     Ok(Json(json!({
         "index_id": index_id,
         "query": q,
-        "total": hits.len(),
-        "results": hits,
+        "total": counted.total,
+        "results": counted.hits,
     })))
 }
 

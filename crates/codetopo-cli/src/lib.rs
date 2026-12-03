@@ -11,12 +11,13 @@
 //! Output discipline follows CODE_SCHEMA §6: aggregate-first. Every command
 //! prints counts/summaries; full id dumps require explicit `--expand`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use codetopo_core::snapshot::SnapshotAuditEntry;
 use codetopo_core::{
-    Diagnostic, EdgeKind, Graph, GraphBuilder, Node, NodeKind, PathStep, RankMetric, Snapshot,
+    Diagnostic, Edge, EdgeKind, Graph, GraphBuilder, Node, NodeKind, PathStep, RankMetric,
+    Snapshot, SymbolDossier,
 };
 use codetopo_extract::{extract_file, is_supported};
 use codetopo_store::{hmac_proof, sha256_hex, verify_proof, AuditLog, InsertStats, Store};
@@ -840,6 +841,95 @@ pub fn print_id_list_json(relation: &str, node: &str, ids: &[String], expand: bo
     );
 }
 
+/// A symbol dossier with each edge group bounded to `limit` entries,
+/// under returned-volume discipline (CODE_SCHEMA §6): the limit binds
+/// per group (per direction × edge kind), the dossier's stated order
+/// (counterpart id, then line) is preserved, and every group's true
+/// total travels with the bounded lists — so a truncated group is
+/// visible as truncated, at the granularity where it happens, and no
+/// direction or kind can be silently starved by another's size.
+pub struct BoundedDossier {
+    /// Outgoing edges, bounded per kind group.
+    pub outgoing: BTreeMap<String, Vec<Edge>>,
+    /// Incoming edges, bounded per kind group.
+    pub incoming: BTreeMap<String, Vec<Edge>>,
+    /// True size of each outgoing group, before bounding.
+    pub outgoing_totals: BTreeMap<String, usize>,
+    /// True size of each incoming group, before bounding.
+    pub incoming_totals: BTreeMap<String, usize>,
+    /// Total edges shown across both directions.
+    pub shown: usize,
+    /// Whether any group was cut by the bound.
+    pub truncated: bool,
+}
+
+/// Bound a dossier's edge groups to `limit` entries per group; see
+/// [`BoundedDossier`]. Counts on the dossier itself are untouched —
+/// bounding governs the lists, never the stated totals.
+pub fn bound_dossier(dossier: &SymbolDossier, limit: usize) -> BoundedDossier {
+    fn bound(
+        groups: &BTreeMap<String, Vec<Edge>>,
+        limit: usize,
+    ) -> (BTreeMap<String, Vec<Edge>>, BTreeMap<String, usize>, usize) {
+        let mut out = BTreeMap::new();
+        let mut totals = BTreeMap::new();
+        let mut shown = 0usize;
+        for (kind, edges) in groups {
+            totals.insert(kind.clone(), edges.len());
+            let keep = edges.len().min(limit);
+            shown += keep;
+            out.insert(kind.clone(), edges[..keep].to_vec());
+        }
+        (out, totals, shown)
+    }
+    let (outgoing, outgoing_totals, shown_out) = bound(&dossier.outgoing, limit);
+    let (incoming, incoming_totals, shown_in) = bound(&dossier.incoming, limit);
+    let shown = shown_out + shown_in;
+    let total = dossier.outgoing_count + dossier.incoming_count;
+    BoundedDossier {
+        outgoing,
+        incoming,
+        outgoing_totals,
+        incoming_totals,
+        shown,
+        truncated: shown < total,
+    }
+}
+
+/// JSON form of a symbol dossier answer with returned-volume
+/// discipline — the shared shape behind the CLI's `symbol --json`
+/// and the MCP `codetopo_get_symbol` tool. The dossier's node,
+/// counts, and measurements are carried in full; the edge lists are
+/// bounded per group (see [`bound_dossier`]) unless `expand` asks
+/// for the complete dossier. The envelope states the true `total`,
+/// the `limit` in force, and `truncated` — a bounded answer never
+/// reads as the whole dossier (CODE_SCHEMA §6). The HTTP symbol
+/// route keeps serializing the raw core dossier; it does not state
+/// totals — a named gap, not this shape's concern.
+pub fn dossier_value(dossier: &SymbolDossier, limit: usize, expand: bool) -> serde_json::Value {
+    let bounded = bound_dossier(dossier, if expand { usize::MAX } else { limit });
+    let total = dossier.outgoing_count + dossier.incoming_count;
+    let mut value = json!({
+        "node": dossier.node,
+        "outgoing": bounded.outgoing,
+        "incoming": bounded.incoming,
+        "outgoing_count": dossier.outgoing_count,
+        "incoming_count": dossier.incoming_count,
+        "total": total,
+        "limit": limit,
+        "truncated": !expand && bounded.truncated,
+        "expand": expand,
+        "group_totals": {
+            "outgoing": bounded.outgoing_totals,
+            "incoming": bounded.incoming_totals,
+        },
+    });
+    if let Some(m) = &dossier.measurements {
+        value["measurements"] = serde_json::to_value(m).expect("measurements serialize");
+    }
+    value
+}
+
 /// JSON form of the stats answer, matching the HTTP stats shape
 /// (`{nodes: {total, by_kind}, edges: {total, by_kind}}`).
 pub fn print_stats_json(graph: &Graph) {
@@ -1351,6 +1441,110 @@ pub fn verify_db(db_path: &Path) -> Result<(), CliError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A dossier with one oversized group per direction: outgoing
+    /// reads ×5, incoming reads ×7 + inherits ×1 (13 edges total).
+    fn fixture_dossier() -> SymbolDossier {
+        let node = Node {
+            id: "t::m::Hub".to_string(),
+            kind: NodeKind::Class,
+            label: "Hub".to_string(),
+            loc: codetopo_core::Loc {
+                file: "m.rs".to_string(),
+                line: 1,
+                column: None,
+            },
+            tier: codetopo_core::Tier::Recommended,
+            defines: Vec::new(),
+            refs: Vec::new(),
+            end_line: None,
+            signature: None,
+            decisions: None,
+            measures: BTreeMap::new(),
+        };
+        let edge = |from: &str, to: &str, kind: &str, line: u32| Edge {
+            from: from.to_string(),
+            to: to.to_string(),
+            kind: EdgeKind::new(kind),
+            line: Some(line),
+            attrs: serde_json::Map::new(),
+        };
+        let mut outgoing: BTreeMap<String, Vec<Edge>> = BTreeMap::new();
+        outgoing.insert(
+            "reads".to_string(),
+            (0..5)
+                .map(|i| edge("t::m::Hub", &format!("t::m::dep{i}"), "reads", i))
+                .collect(),
+        );
+        let mut incoming: BTreeMap<String, Vec<Edge>> = BTreeMap::new();
+        incoming.insert(
+            "inherits".to_string(),
+            vec![edge("t::m::Sub", "t::m::Hub", "inherits", 1)],
+        );
+        incoming.insert(
+            "reads".to_string(),
+            (0..7)
+                .map(|i| edge(&format!("t::m::user{i}"), "t::m::Hub", "reads", i))
+                .collect(),
+        );
+        SymbolDossier {
+            node,
+            outgoing,
+            incoming,
+            outgoing_count: 5,
+            incoming_count: 8,
+            measurements: None,
+        }
+    }
+
+    #[test]
+    fn bound_dossier_bounds_per_group_and_states_every_total() {
+        let d = fixture_dossier();
+        let b = bound_dossier(&d, 3);
+        // Per-group: each group is cut at the limit, none starved.
+        assert_eq!(b.outgoing["reads"].len(), 3);
+        assert_eq!(b.incoming["reads"].len(), 3);
+        assert_eq!(b.incoming["inherits"].len(), 1, "small groups pass whole");
+        assert_eq!(b.shown, 7);
+        assert!(b.truncated);
+        // True totals ride with the bounded lists.
+        assert_eq!(b.outgoing_totals["reads"], 5);
+        assert_eq!(b.incoming_totals["reads"], 7);
+        assert_eq!(b.incoming_totals["inherits"], 1);
+        // The shown edges are the prefix of the dossier's stated order.
+        assert_eq!(b.incoming["reads"][0].from, "t::m::user0");
+        assert_eq!(b.incoming["reads"][2].from, "t::m::user2");
+        // A limit above every group size truncates nothing.
+        let full = bound_dossier(&d, 20);
+        assert_eq!(full.shown, 13);
+        assert!(!full.truncated);
+    }
+
+    #[test]
+    fn dossier_value_states_truncation_and_carries_measurements() {
+        let mut d = fixture_dossier();
+        d.measurements = Some(codetopo_core::SymbolMeasurements {
+            complexity: Some(9),
+            size_lines: Some(196),
+        });
+        let v = dossier_value(&d, 3, false);
+        assert_eq!(v["total"], 13);
+        assert_eq!(v["limit"], 3);
+        assert_eq!(v["truncated"], true);
+        assert_eq!(v["expand"], false);
+        assert_eq!(v["outgoing_count"], 5);
+        assert_eq!(v["incoming_count"], 8);
+        assert_eq!(v["group_totals"]["incoming"]["reads"], 7);
+        assert_eq!(v["incoming"]["reads"].as_array().unwrap().len(), 3);
+        // Measurements are carried, never dropped by the envelope.
+        assert_eq!(v["measurements"]["size_lines"], 196);
+        // Expand returns the complete dossier and says so.
+        let full = dossier_value(&d, 3, true);
+        assert_eq!(full["truncated"], false);
+        assert_eq!(full["expand"], true);
+        assert_eq!(full["incoming"]["reads"].as_array().unwrap().len(), 7);
+        assert_eq!(full["outgoing"]["reads"].as_array().unwrap().len(), 5);
+    }
 
     #[test]
     fn cargo_name_comes_from_the_package_table_only() {
