@@ -24,6 +24,7 @@ codetopo-cli = { version = "0.10.0", path = "../codetopo-cli" }
 codetopo-core = { version = "0.10.0", path = "../codetopo-core" }
 codetopo-store = { version = "0.10.0", path = "../codetopo-store" }
 axum = "0.7"
+base64 = "0.23"
 flate2 = "1"
 rusqlite = { version = "0.41", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
@@ -41,7 +42,9 @@ uuid = { version = "1", features = ["v4"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
+base64 = "0.23"
 flate2 = "1"
+sha2 = "0.10"
 tar = "0.4"
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
