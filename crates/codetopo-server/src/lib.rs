@@ -12,6 +12,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub mod ask;
 pub mod auth;
 pub mod config;
+pub mod crash;
 pub mod error;
 pub mod handlers;
 pub mod ingest;
@@ -41,6 +42,13 @@ pub use handlers::{public_router, router, AppState};
 /// the response with [`reqlog::RequestLogged`]; an outer layer over
 /// the merged router logs whatever the auth layer did not — the public
 /// routes and unmatched paths. Exactly one line per request results.
+///
+/// Outermost of all sits the security-headers layer ([`security_headers`]):
+/// the five headers the release gate's F-8 finding names, inserted into
+/// every response the assembled app emits — public pages, metered API
+/// answers, auth refusals, handler errors, and the framework's 404 —
+/// because the layer wraps the merged router itself, no response path
+/// inside it can miss them.
 pub fn app(
     config: std::sync::Arc<config::Config>,
     keys: std::sync::Arc<keys::KeyStore>,
@@ -68,6 +76,84 @@ pub fn app_with_sink(
     auth::metered(router(AppState::new(config, keys, tenancy)), auth)
         .merge(public_router())
         .layer(axum::middleware::from_fn_with_state(sink, outer_log_layer))
+        .layer(axum::middleware::from_fn(security_headers))
+}
+
+// ---------------------------------------------------------------------------
+// F-8: the security-header set, on every response
+// ---------------------------------------------------------------------------
+
+/// The Content-Security-Policy every response carries, built once.
+///
+/// `default-src 'none'` is the posture: the two served pages load no
+/// external resources at all, so everything not named is denied. The
+/// ask page's one inline script and one inline style are admitted by
+/// hash — `'sha256-…'` values computed from the served page bytes
+/// themselves ([`ask::inline_block_hashes`]) — never by
+/// `'unsafe-inline'`: the ask page renders API answers into the DOM
+/// and holds the visitor's pasted key, so an injected inline script
+/// is exactly the execution this policy exists to refuse. Its fetch
+/// back to this API is `connect-src 'self'`. If the page's blocks
+/// cannot be hashed (a future page shape with several blocks), both
+/// sources fall back to `'none'` — the page breaks loudly rather
+/// than the policy silently weakening, and
+/// `tests/security_headers.rs` fails first.
+fn content_security_policy() -> &'static axum::http::HeaderValue {
+    static VALUE: std::sync::OnceLock<axum::http::HeaderValue> = std::sync::OnceLock::new();
+    VALUE.get_or_init(|| {
+        let (script_src, style_src) = match ask::inline_block_hashes() {
+            Some((script, style)) => (format!("'sha256-{script}'"), format!("'sha256-{style}'")),
+            None => ("'none'".to_string(), "'none'".to_string()),
+        };
+        let policy = format!(
+            "default-src 'none'; script-src {script_src}; style-src {style_src}; \
+             connect-src 'self'; img-src 'none'; font-src 'none'; \
+             base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        );
+        axum::http::HeaderValue::from_str(&policy)
+            .expect("the CSP policy is a valid header value")
+    })
+}
+
+/// Inserts the F-8 header set into the response, whatever produced
+/// it. The set: Content-Security-Policy (see
+/// [`content_security_policy`]), X-Frame-Options,
+/// X-Content-Type-Options, Referrer-Policy, and
+/// Strict-Transport-Security. HSTS is emitted unconditionally: a
+/// browser only honours it over a secure transport (RFC 6797 §8.1),
+/// so on the artifact's plain-HTTP bind it is inert, and behind the
+/// production TLS edge it pins exactly as intended — gating it on
+/// environment would add a way to lose it silently in production.
+async fn security_headers(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::http::header::HeaderName;
+    use axum::http::HeaderValue;
+
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers.insert(
+        HeaderName::from_static("content-security-policy"),
+        content_security_policy().clone(),
+    );
+    headers.insert(
+        HeaderName::from_static("x-frame-options"),
+        HeaderValue::from_static("DENY"),
+    );
+    headers.insert(
+        HeaderName::from_static("x-content-type-options"),
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        HeaderName::from_static("referrer-policy"),
+        HeaderValue::from_static("strict-origin-when-cross-origin"),
+    );
+    headers.insert(
+        HeaderName::from_static("strict-transport-security"),
+        HeaderValue::from_static("max-age=31536000; includeSubDomains"),
+    );
+    response
 }
 
 /// The outer logging layer: logs the requests the auth layer did not —

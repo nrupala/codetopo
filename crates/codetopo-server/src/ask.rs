@@ -589,6 +589,49 @@ pub async fn ask_page() -> Html<&'static str> {
     Html(ASK_HTML)
 }
 
+/// Base64 SHA-256 hashes of the ask page's inline blocks — the
+/// script hash first, the style hash second — in the form a CSP
+/// `script-src` / `style-src` hash-source takes (`'sha256-…'` once
+/// quoted by the caller).
+///
+/// The hashes are computed from [`ASK_HTML`] itself, the exact bytes
+/// [`ask_page`] serves, so the policy the server emits can never
+/// drift from the page it guards: edit the page and the hashes follow
+/// in the same build. Returns `None` if the page does not contain
+/// exactly one `<script>` block and one `<style>` block — the caller
+/// (the security-headers layer in [`crate`]) then falls back to
+/// `'none'` for both sources, failing closed, and the regression
+/// test in `tests/security_headers.rs` names the breakage.
+pub(crate) fn inline_block_hashes() -> Option<(String, String)> {
+    let script = inline_block(ASK_HTML, "script")?;
+    let style = inline_block(ASK_HTML, "style")?;
+    Some((sha256_base64(script), sha256_base64(style)))
+}
+
+/// The text between the page's one `<tag>…</tag>` pair. Extraction
+/// stops at the first closing tag — the same place a browser's HTML
+/// parser ends the block, so the hash covers exactly the bytes the
+/// browser would execute or apply. A page with zero or several
+/// blocks of the tag yields `None` rather than guessing which block
+/// the policy should bless.
+fn inline_block<'a>(html: &'a str, tag: &str) -> Option<&'a str> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    if html.matches(&open).count() != 1 {
+        return None;
+    }
+    let start = html.find(&open)? + open.len();
+    let end = start + html[start..].find(&close)?;
+    Some(&html[start..end])
+}
+
+/// SHA-256 of `text`, base64-encoded (the CSP hash-source encoding).
+fn sha256_base64(text: &str) -> String {
+    use base64::Engine;
+    use sha2::{Digest, Sha256};
+    base64::engine::general_purpose::STANDARD.encode(Sha256::digest(text.as_bytes()))
+}
+
 /// The ask page, modelled on the demo front door (`space/index.html`):
 /// the same dark monospace styling, the same live-fetch shape, the
 /// same raw-JSON `<details>` under every rendered answer. One
@@ -710,3 +753,33 @@ document.getElementById("ask-form").addEventListener("submit", async ev => {
 </body>
 </html>
 "#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inline_block_hashes_cover_the_served_page() {
+        let (script, style) =
+            inline_block_hashes().expect("the ask page has one script and one style block");
+        // Base64 of a 32-byte digest is 44 chars with one pad byte.
+        for hash in [&script, &style] {
+            assert_eq!(hash.len(), 44, "hash is a base64 SHA-256: {hash}");
+            assert!(hash.ends_with('='), "hash is a base64 SHA-256: {hash}");
+        }
+        assert_ne!(script, style, "the two blocks hash differently");
+    }
+
+    #[test]
+    fn inline_block_refuses_a_page_with_two_script_blocks() {
+        let page = "<script>a</script><script>b</script>";
+        assert_eq!(inline_block(page, "script"), None);
+        assert_eq!(inline_block(page, "style"), None);
+    }
+
+    #[test]
+    fn inline_block_extracts_the_block_text() {
+        let page = "<style>p { color: red; }</style>";
+        assert_eq!(inline_block(page, "style"), Some("p { color: red; }"));
+    }
+}

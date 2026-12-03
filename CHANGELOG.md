@@ -37,6 +37,37 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
 
 ## [Unreleased]
 
+- **Crash records for the hosted server and bridge** (ship-evidence
+  census item C-3). Both binaries install a panic hook at startup
+  and write a `fatal-exit` record when `run()` fails, into
+  `<data_dir>/crash-records/` — one plain-text record per death
+  carrying the binary, version, kind, timestamp, pid, thread,
+  uptime, and (for panics) the message, location and a bounded
+  backtrace summary. Panic text is untrusted: it is redacted
+  (secret prefixes, Stripe ids, emails, long hex runs, `Bearer`
+  values) and length-capped before it touches disk; the hook
+  itself runs under `catch_unwind` and swallows every IO error;
+  writes are atomic for readers and rotation keeps the newest 10
+  records per binary. The diagnostics bundle's `crash-records.json`
+  now inventories the real records (the section previously stated
+  that none were written), and each record ships in the bundle as
+  its own redacted section. Live on the host once this build is
+  deployed and read back.
+
+- **Security headers on every hosted-server response (release-gate
+  finding F-8, closed).** The server now emits the five headers the
+  0.9.1 gate named — Content-Security-Policy, X-Frame-Options: DENY,
+  X-Content-Type-Options: nosniff, Referrer-Policy:
+  strict-origin-when-cross-origin, and Strict-Transport-Security —
+  on every response it produces: the public pages, API answers, auth
+  refusals, handler errors, and unmatched-path 404s. The CSP is
+  default-deny (`default-src 'none'`, `connect-src 'self'` for the
+  ask page's same-origin fetch); the ask page's one inline script
+  and one inline style are admitted by SHA-256 hashes computed from
+  the served page bytes at runtime, never by `'unsafe-inline'`, and
+  a page shape the hashes cannot cover falls back to `'none'` for
+  both sources. Pinned by `tests/security_headers.rs`, which
+  recomputes the hashes from the served body independently.
 - **Ship-evidence legs for the local surfaces (census A-1..A-3,
   B-1..B-3, E-1).** The CLI, the MCP server, and the english-ingest
   companion each gain: a per-run/per-request log file in the shared

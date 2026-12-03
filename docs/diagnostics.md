@@ -16,16 +16,18 @@ which scored each surface against that rule.
 
 The headline, kept current: **the local surfaces — the CLI,
 the MCP server, and the english-ingest companion — and the
-hosted bridge now have diagnostics bundles; the Codetopo Agent
-still has none.** The local surfaces and the Agent keep proper
-logs; the hosted pair's logs are retained on the host (and, with
-the per-request logging change, say something worth retaining —
-live there once deployed and read back). Crash capture exists
-on the local surfaces; the hosted pair's and the Agent's are
-still open, on the dates below. This page changes in the same
-change that closes an item; a claim here that the census scored
-missing would be a defect in this page.
-
+hosted pair now meet the standard in code.** Each keeps
+proper logs and writes a crash record before it dies; the
+local surfaces and the hosted bridge export a one-action
+diagnostics bundle with a user-fired send path. The hosted
+changes are live on the host only once the gated deploy
+lands and is read back. The Codetopo Agent keeps its logs
+but still has no crash capture and no bundle. The dates
+below are the census's closing dates for each gap — PROPOSED
+where they ride the next release scope, plain where no release
+is needed. This page changes in the same change that closes an
+item; a claim here that the census scored missing would be a
+defect in this page.
 
 Diagnostics carry the software's own operational facts —
 versions, state, event outcomes, crash traces — never user
@@ -189,11 +191,38 @@ lines are live on the host only once this build is deployed
 there and read back; until then the running binaries still
 say only their startup line.
 
-**On failure.** Neither binary has a panic hook. systemd
-restarts a failed unit (Restart=on-failure), but a supervisor
-noticing a death is not crash capture: the dying process
-writes no failure record of its own. Panic-hook crash records
-in both binaries are census item C-3, PROPOSED 2026-12-19.
+**On failure.** Both binaries now write their own failure
+record before they die — census item C-3, closed in code by
+this change. Each installs a panic hook at startup
+(`codetopo_server::crash`): when a thread panics, the hook
+writes one plain-text record into
+`<data_dir>/crash-records/` and then delegates to the previous
+hook, so the runtime's own panic line still reaches the
+journal; and when `run()` itself fails — a startup or serve
+error — `main()` writes a `fatal-exit` record on the same
+path before exiting. A record carries the binary, its
+version, the kind (`panic` or `fatal-exit`), the timestamp,
+the pid, the thread name, and the process uptime; a panic
+record adds the panic message, its source location, and a
+bounded backtrace summary. Panic text is treated as
+untrusted — a panic message can embed formatted values — so
+the writer redacts it (secret prefixes, Stripe ids, email
+shapes, long hex runs, and `Bearer` token values) and caps
+every field before anything touches disk, and the hook
+itself can never panic: its body runs under `catch_unwind`
+and swallows every IO error. Records are bounded in size and
+number: the file name is built only from the binary name,
+the timestamp and the pid, the write is atomic for readers
+(a temporary sibling renamed into place), and rotation
+keeps the newest 10 records per binary. The honest limit,
+stated plainly: a death that is not a panic — an
+out-of-memory abort, a SIGKILL — runs no hook and leaves no
+record; there the supervisor's restart and the journal are
+the evidence, as with any panic-hook design. systemd still
+restarts a failed unit (Restart=on-failure), but that is no
+longer the only trace a death leaves. As with the logging
+above: this is live on the host only once this build is
+deployed there and read back.
 
 **Bundle.** The bundle now exists, in the bridge. The bridge
 serves a help and diagnostics page at `GET /diagnostics` and
@@ -210,7 +239,9 @@ journal tails for both units with email addresses, Stripe
 tenant ids and secret-shaped strings redacted; the metering
 tail with each record's `key_id` field removed; the unit
 files with `Environment=` values reduced to variable names;
-a crash-records statement (still empty today — see above);
+a crash-records inventory (count, file names, sizes and
+modification times, newest first) plus one section per
+crash record on disk, each redacted like the journal tails;
 and a manifest with a sha256 and size per file. A fail-closed
 leak scan runs over the redacted sections before the archive
 is served: if a pattern survives, no bundle is returned. The
@@ -306,10 +337,13 @@ nothing itself.
 
 - Not a claim of compliance. As of the 2026-11-30 census the
   count was: logs present on one surface of five, crash capture
-  on none, a bundle on none. The sections above record what
-  has closed since, surface by surface — and what has not:
-  the Agent's three items and the hosted pair's crash records
-  still stand on their dates.
+  on none, a bundle on none. Since then the local surfaces have
+  closed their legs and the hosted pair has gained its bundle
+  (C-2) and its crash capture (C-3) — all in code; the hosted
+  changes are live on the host once deployed and read back, as
+  each section states. What still stands open is the Agent's
+  bundle and crash capture, on their dates. The dates above are
+  commitments recorded by that census, not features.
 - Not a data-collection notice. Nothing described here gathers
   user content, and nothing leaves a machine unless its user
   or operator sends it.

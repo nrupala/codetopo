@@ -446,6 +446,7 @@ name = "codetopo-server"
 version = "0.10.0"
 dependencies = [
  "axum",
+ "base64",
  "codetopo-acp",
  "codetopo-cli",
  "codetopo-core",
