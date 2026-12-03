@@ -19,9 +19,11 @@
 
 use std::path::Path;
 
+use codetopo_core::profile::DomainProfile;
 use codetopo_core::snapshot::{SnapshotAuditEntry, SCHEMA_VERSION};
 use codetopo_core::{Diagnostic, Edge, Graph, Loc, Node, NodeKind, Snapshot, Tier};
 use hmac::{Hmac, Mac};
+use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
@@ -50,6 +52,17 @@ pub enum StoreError {
     /// understands. Opening it anyway could corrupt the newer layout.
     #[error("unsupported store format version {0} (this build understands up to {STORE_FORMAT_VERSION})")]
     UnsupportedFormat(u32),
+    /// The stored profile stamp names a profile this build does not embed.
+    /// The graph cannot be rebuilt without the profile's `graph_class_of`
+    /// and `to_graph_checked` semantics, so loading is refused by name
+    /// rather than silently rebuilt under the wrong profile.
+    #[error("unknown stored profile {profile_id:?} (this build embeds {detail})")]
+    UnknownProfile {
+        /// The `profile_id` recorded in the store's `index_meta`.
+        profile_id: String,
+        /// The embedded profile ids this build understands, comma-joined.
+        detail: String,
+    },
 }
 
 // ---------------------------------------------------------------------------
@@ -579,6 +592,20 @@ impl Store {
              ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)",
             [],
         )?;
+        // D1: stamp the resolved profile on the same transaction, after the
+        // generation bump and before commit — a replace re-stamps atomically
+        // with the content it describes.
+        let profile = graph.profile();
+        tx.execute(
+            "INSERT INTO index_meta(key, value) VALUES('profile_id', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            rusqlite::params![profile.profile_id],
+        )?;
+        tx.execute(
+            "INSERT INTO index_meta(key, value) VALUES('profile_version', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            rusqlite::params![profile.profile_version],
+        )?;
         tx.commit()?;
         Ok(stats)
     }
@@ -593,6 +620,11 @@ impl Store {
     /// row is `INSERT OR IGNORE`, a crash between chunks leaves a partial
     /// graph that a re-run completes idempotently — no duplicate rows, and
     /// the reported counts stay exact.
+    ///
+    /// Profile stamping: after both chunk loops the resolved profile is
+    /// stamped if absent (`INSERT OR IGNORE`). Idempotent and monotone —
+    /// first writer wins; a crash before the stamp leaves a legacy-looking
+    /// store that the next write stamps.
     pub fn insert_graph(&mut self, graph: &Graph) -> Result<InsertStats, StoreError> {
         /// Rows per transaction: bounds the rollback journal on huge graphs.
         const CHUNK_ROWS: usize = 50_000;
@@ -663,6 +695,22 @@ impl Store {
             }
         }
 
+        // D2: stamp-if-absent once both chunk loops have completed. First
+        // writer wins (monotone, idempotent): an insert into an already
+        // stamped store never overwrites the incumbent profile. A crash
+        // before this line leaves a legacy-looking store (no stamp) that
+        // the next write stamps — safe because the stamp is derived from
+        // the graph, not accumulated state.
+        let profile = graph.profile();
+        self.conn.execute(
+            "INSERT OR IGNORE INTO index_meta(key, value) VALUES('profile_id', ?1)",
+            rusqlite::params![profile.profile_id],
+        )?;
+        self.conn.execute(
+            "INSERT OR IGNORE INTO index_meta(key, value) VALUES('profile_version', ?1)",
+            rusqlite::params![profile.profile_version],
+        )?;
+
         Ok(stats)
     }
 
@@ -728,10 +776,11 @@ impl Store {
         Ok((n as usize, e as usize))
     }
 
-    /// Load the whole stored graph: SELECT all nodes and edges, wrap in a
-    /// [`Snapshot`] (`schema_version` = core's current draft, empty
-    /// `audit_head` — the store does not invent an audit binding here), and
-    /// rebuild via `Snapshot::to_graph()`.
+    /// Load the whole stored graph: SELECT all nodes and edges, resolve the
+    /// stored profile stamp, and rebuild via `Snapshot::to_graph_checked()`
+    /// under that profile. A store whose stamp names a profile this build
+    /// does not embed is refused with [`StoreError::UnknownProfile`] rather
+    /// than silently rebuilt under the wrong profile.
     pub fn load_graph(&self) -> Result<Graph, StoreError> {
         let mut ns = self.conn.prepare(
             "SELECT id, kind, label, file, line, col, tier, defines_json, refs_json, end_line, signature, decisions, measures_json
@@ -747,11 +796,21 @@ impl Store {
         let edges: Vec<Edge> = es
             .query_map([], edge_from_row)?
             .collect::<Result<Vec<_>, _>>()?;
+        let (profile_id, profile_version) = self.read_profile_stamp()?;
+        let profile = DomainProfile::embedded(&profile_id).ok_or_else(|| {
+            StoreError::UnknownProfile {
+                profile_id: profile_id.clone(),
+                detail: DomainProfile::embedded_ids().join(", "),
+            }
+        })?;
+        let graph_class = profile
+            .graph_class_of(edges.iter().map(|e| &e.kind))
+            .0;
         let snap = Snapshot {
             schema_version: SCHEMA_VERSION.to_string(),
-            profile_id: "code".to_string(),
-            profile_version: "1.0.0".to_string(),
-            graph_class: "truths".to_string(),
+            profile_id: profile_id.clone(),
+            profile_version: profile_version.clone(),
+            graph_class,
             provenance_summary: Default::default(),
             nodes,
             edges,
@@ -759,7 +818,28 @@ impl Store {
             audit_log: Vec::new(),
             diagnostics: Vec::new(),
         };
-        Ok(snap.to_graph())
+        snap.to_graph_checked().map_err(|e| StoreError::UnknownProfile {
+            profile_id: profile_id.clone(),
+            detail: format!("{} (rebuild: {e})", DomainProfile::embedded_ids().join(", ")),
+        })
+    }
+
+    /// Read the profile stamp from `index_meta`, defaulting a legacy store
+    /// (no stamp rows) to the `code` profile at `1.0.0`.
+    fn read_profile_stamp(&self) -> Result<(String, String), StoreError> {
+        let read = |key: &str| -> Result<Option<String>, StoreError> {
+            Ok(self
+                .conn
+                .query_row(
+                    "SELECT value FROM index_meta WHERE key = ?1",
+                    rusqlite::params![key],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?)
+        };
+        let profile_id = read("profile_id")?.unwrap_or_else(|| "code".to_string());
+        let profile_version = read("profile_version")?.unwrap_or_else(|| "1.0.0".to_string());
+        Ok((profile_id, profile_version))
     }
 
     /// Pin a free-text annotation to a node id. Returns the new row id.
@@ -914,6 +994,42 @@ mod tests {
         }
     }
 
+    /// Known-answer english fixture: 2 sentences, 7 nodes, 8 edges.
+    const ENGLISH_FIXTURE_JSON: &str = r#"{
+  "schema_version": "2.0",
+  "profile_id": "english",
+  "profile_version": "1.0.0",
+  "graph_class": "claims",
+  "provenance_summary": {"inference": 8},
+  "nodes": [
+    {"id": "doc", "kind": "document", "label": "mini (2 sentences)", "loc": {"file": "mini.txt", "line": 1}, "tier": "core", "defines": [], "refs": [], "attrs": {}},
+    {"id": "s1", "kind": "sentence", "label": "S1", "loc": {"file": "mini.txt", "line": 1}, "tier": "core", "defines": [], "refs": [], "attrs": {}},
+    {"id": "s2", "kind": "sentence", "label": "S2", "loc": {"file": "mini.txt", "line": 2}, "tier": "core", "defines": [], "refs": [], "attrs": {}},
+    {"id": "s1:v1", "kind": "predicate", "label": "runs", "loc": {"file": "mini.txt", "line": 1}, "tier": "core", "defines": [], "refs": [], "attrs": {}},
+    {"id": "s1:e1", "kind": "entity", "label": "the fox", "loc": {"file": "mini.txt", "line": 1}, "tier": "core", "defines": [], "refs": [], "attrs": {}},
+    {"id": "s2:v1", "kind": "predicate", "label": "sleeps", "loc": {"file": "mini.txt", "line": 2}, "tier": "core", "defines": [], "refs": [], "attrs": {}},
+    {"id": "s2:e1", "kind": "entity", "label": "the dog", "loc": {"file": "mini.txt", "line": 2}, "tier": "core", "defines": [], "refs": [], "attrs": {}}
+  ],
+  "edges": [
+    {"from": "doc", "to": "s1", "kind": "contains", "attrs": {}},
+    {"from": "doc", "to": "s2", "kind": "contains", "attrs": {}},
+    {"from": "s1", "to": "s1:v1", "kind": "contains", "attrs": {}},
+    {"from": "s1", "to": "s1:e1", "kind": "contains", "attrs": {}},
+    {"from": "s2", "to": "s2:v1", "kind": "contains", "attrs": {}},
+    {"from": "s2", "to": "s2:e1", "kind": "contains", "attrs": {}},
+    {"from": "s1:e1", "to": "s1:v1", "kind": "subject-of", "attrs": {"method": "spacy-3.8.18/en_core_web_md-3.8.0", "dep": "nsubj"}},
+    {"from": "s2:e1", "to": "s2:v1", "kind": "subject-of", "attrs": {"method": "spacy-3.8.18/en_core_web_md-3.8.0", "dep": "nsubj"}}
+  ],
+  "audit_head": "",
+  "audit_log": [],
+  "diagnostics": []
+}"#;
+
+    fn english_fixture_graph() -> Graph {
+        let snap = Snapshot::from_json(ENGLISH_FIXTURE_JSON).expect("parse english fixture");
+        snap.to_graph_checked().expect("rebuild english fixture")
+    }
+
     /// Tiny chain: d calls b, b calls e. Structural package/module/file
     /// nodes are added by the builder automatically.
     fn chain_graph() -> Graph {
@@ -968,6 +1084,105 @@ mod tests {
         store.replace_graph(&g).unwrap();
         assert_eq!(store.graph_generation().unwrap(), 2);
         assert!(store.get_node("t::m::d").unwrap().is_some());
+    }
+    #[test]
+    fn english_round_trip_preserves_profile_and_layout() {
+        use codetopo_core::render::{layout_scoped, RenderScope};
+        let mut store = Store::open_in_memory().unwrap();
+        store.replace_graph(&english_fixture_graph()).unwrap();
+        let loaded = store.load_graph().expect("load_graph");
+        assert_eq!(loaded.profile().profile_id, "english");
+        let view = layout_scoped(&loaded, RenderScope::Structure);
+        assert_eq!(view.nodes.len(), 7, "all 7 nodes placed");
+        assert_eq!(view.width, 2, "two sentence columns");
+        let y = |id: &str| view.nodes.iter().find(|p| p.id == id).map(|p| p.y);
+        let x = |id: &str| view.nodes.iter().find(|p| p.id == id).map(|p| p.x);
+        assert_eq!(y("doc"), Some(0), "doc row 0");
+        assert_eq!(y("s1"), Some(1), "s1 row 1");
+        assert_eq!(y("s2"), Some(1), "s2 row 1");
+        assert_ne!(x("s1"), x("s2"), "sentences in distinct columns");
+        for w in ["s1:v1", "s1:e1"] {
+            assert_eq!(x(w), x("s1"), "{w} under s1's column");
+        }
+        for w in ["s2:v1", "s2:e1"] {
+            assert_eq!(x(w), x("s2"), "{w} under s2's column");
+        }
+    }
+
+    #[test]
+    fn legacy_store_without_stamp_loads_as_code() {
+        let dir = std::env::temp_dir().join(format!(
+            "codetopo-store-legacy-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("legacy.db");
+        {
+            let mut store = Store::open(&path).unwrap();
+            store.replace_graph(&chain_graph()).unwrap();
+        }
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute("DELETE FROM index_meta WHERE key = 'profile_id'", []).unwrap();
+            conn.execute("DELETE FROM index_meta WHERE key = 'profile_version'", []).unwrap();
+        }
+        let store = Store::open(&path).unwrap();
+        let loaded = store.load_graph().expect("legacy load_graph");
+        assert_eq!(loaded.profile().profile_id, "code");
+        assert_eq!(loaded.nodes().count(), chain_graph().nodes().count());
+        assert_eq!(loaded.edges().count(), chain_graph().edges().count());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn unknown_stamp_is_refused_by_name() {
+        let dir = std::env::temp_dir().join(format!(
+            "codetopo-store-unknown-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("unknown.db");
+        {
+            let mut store = Store::open(&path).unwrap();
+            store.replace_graph(&chain_graph()).unwrap();
+        }
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute(
+                "UPDATE index_meta SET value = 'klingon' WHERE key = 'profile_id'",
+                [],
+            )
+            .unwrap();
+        }
+        let store = Store::open(&path).unwrap();
+        match store.load_graph() {
+            Err(StoreError::UnknownProfile { profile_id, .. }) => {
+                assert_eq!(profile_id, "klingon");
+            }
+            other => panic!("expected UnknownProfile, got {:?}", other.map(|_| ())),
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn stamp_rules_first_writer_wins_and_replace_restamps() {
+        let mut store = Store::open_in_memory().unwrap();
+        store.insert_graph(&english_fixture_graph()).unwrap();
+        assert_eq!(store.load_graph().unwrap().profile().profile_id, "english");
+        store.insert_graph(&chain_graph()).unwrap();
+        assert_eq!(
+            store.load_graph().unwrap().profile().profile_id,
+            "english",
+            "insert must not overwrite the incumbent stamp"
+        );
+        store.replace_graph(&chain_graph()).unwrap();
+        assert_eq!(
+            store.load_graph().unwrap().profile().profile_id,
+            "code",
+            "replace re-stamps"
+        );
     }
 
     #[test]

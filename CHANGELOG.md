@@ -37,6 +37,17 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
 
 ## [Unreleased]
 
+- **Profile stamps round-trip through the store.** `replace_graph`
+  and `insert_graph` now stamp the resolved profile (`profile_id`,
+  `profile_version`) in `index_meta`; `load_graph` resolves the stamp
+  via `DomainProfile::embedded` and rebuilds with `to_graph_checked`,
+  refusing a non-embedded profile by name (`StoreError::UnknownProfile`)
+  instead of silently rebuilding under the `code` profile. Closes F-5;
+  the `ra_contract` C-RA5 store round-trip now asserts the stamp survives.
+- **Legacy stores load as `code`.** A store with no stamp rows (written
+  before this change) loads under the `code` profile at `1.0.0`; the
+  next write stamps it. `Store::open` never writes a stamp.
+
 - **Diagnostics story.** `docs/diagnostics.md` states, per
   surface (CLI, MCP server, hosted server + bridge, Agent,
   english-ingest companion), what Codetopo logs and where, what
