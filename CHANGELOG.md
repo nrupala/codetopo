@@ -37,6 +37,21 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
 
 ## [Unreleased]
 
+- **The `symbol` dossier is bounded on every surface.** HTTP,
+  the C FFI, and napi now answer `symbol` with the same counted
+  envelope the CLI and MCP surfaces gained in cycle 4 — one shared
+  implementation: each edge group bounded at `limit` per group
+  (default 20), the true `total` and every group's total stated
+  beside the lists, and `expand` returning the complete dossier,
+  content-identical to the raw core answer. Measured on the click
+  corpus: the Context dossier's HTTP answer falls from 26,141 B
+  (all 183 edges) to 7,945 B (53 shown, totals stated); echo's
+  from 57,472 B (389 edges) to 9,722 B (68 shown). HTTP validates
+  `limit`/`expand` under the server's existing discipline (bad
+  values are `400 invalid_param` naming the parameter); the FFI
+  takes optional `limit`/`expand` JSON args; napi takes an options
+  object. The OpenAPI contract states the envelope, and a drift
+  test pins the route's declared parameters.
 - **Crash records for the hosted server and bridge** (ship-evidence
   census item C-3). Both binaries install a panic hook at startup
   and write a `fatal-exit` record when `run()` fails, into

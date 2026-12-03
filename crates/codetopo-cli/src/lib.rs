@@ -897,15 +897,16 @@ pub fn bound_dossier(dossier: &SymbolDossier, limit: usize) -> BoundedDossier {
 }
 
 /// JSON form of a symbol dossier answer with returned-volume
-/// discipline — the shared shape behind the CLI's `symbol --json`
-/// and the MCP `codetopo_get_symbol` tool. The dossier's node,
-/// counts, and measurements are carried in full; the edge lists are
-/// bounded per group (see [`bound_dossier`]) unless `expand` asks
-/// for the complete dossier. The envelope states the true `total`,
-/// the `limit` in force, and `truncated` — a bounded answer never
-/// reads as the whole dossier (CODE_SCHEMA §6). The HTTP symbol
-/// route keeps serializing the raw core dossier; it does not state
-/// totals — a named gap, not this shape's concern.
+/// discipline — the shared shape behind every surface's symbol
+/// answer: the CLI's `symbol --json`, the MCP `codetopo_get_symbol`
+/// tool, the HTTP `/symbol` route (which adds `index_id`), the C
+/// FFI `get_symbol` op, and the napi `getSymbol` method. The
+/// dossier's node, counts, and measurements are carried in full;
+/// the edge lists are bounded per group (see [`bound_dossier`])
+/// unless `expand` asks for the complete dossier. The envelope
+/// states the true `total`, the `limit` in force, and `truncated`
+/// — a bounded answer never reads as the whole dossier
+/// (CODE_SCHEMA §6).
 pub fn dossier_value(dossier: &SymbolDossier, limit: usize, expand: bool) -> serde_json::Value {
     let bounded = bound_dossier(dossier, if expand { usize::MAX } else { limit });
     let total = dossier.outgoing_count + dossier.incoming_count;

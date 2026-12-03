@@ -335,18 +335,17 @@ impl GraphHandle {
         to_json_string(&json!({ "query": query, "total": counted.total, "results": counted.hits }))
     }
 
-    /// `codetopo_get_symbol` — the symbol dossier, serialized by the
-    /// core type itself.
+    /// `codetopo_get_symbol` — the symbol dossier, answered with
+    /// the shared counted envelope (`codetopo_cli::dossier_value`):
+    /// each edge group bounded at `limit` with the true totals
+    /// stated, or the complete dossier with `expand`.
     #[napi]
-    pub fn get_symbol(&self, id: String) -> Result<String> {
+    pub fn get_symbol(&self, id: String, limit: u32, expand: bool) -> Result<String> {
         let dossier = self
             .graph
             .dossier(&id)
             .ok_or_else(|| unknown_symbol(&id))?;
-        to_json_string(
-            &serde_json::to_value(dossier)
-                .map_err(|e| coded_error("internal", format!("dossier does not serialize: {e}")))?,
-        )
+        to_json_string(&codetopo_cli::dossier_value(&dossier, limit as usize, expand))
     }
 
     /// `codetopo_descendants` — transitive closure over calls + imports.
@@ -750,5 +749,75 @@ impl Task for HistoryTask {
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         Ok(output)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A snapshot whose hub node carries 25 incoming `calls` edges
+    /// — one group larger than the default limit — so the
+    /// envelope's bounding is observable on a known answer.
+    fn hub_handle() -> GraphHandle {
+        let mut nodes = vec![json!({
+            "id": "hub", "kind": "function", "label": "hub",
+            "loc": {"file": "hub.py", "line": 1}, "tier": "core",
+            "defines": [], "refs": [], "attrs": {},
+        })];
+        let mut edges = Vec::new();
+        for i in 0..25 {
+            nodes.push(json!({
+                "id": format!("caller{i}"), "kind": "function",
+                "label": format!("caller{i}"),
+                "loc": {"file": "hub.py", "line": 2}, "tier": "core",
+                "defines": [], "refs": [], "attrs": {},
+            }));
+            edges.push(json!({
+                "from": format!("caller{i}"), "to": "hub",
+                "kind": "calls", "attrs": {},
+            }));
+        }
+        let snap = json!({
+            "schema_version": codetopo_core::snapshot::SCHEMA_VERSION,
+            "profile_id": "code", "profile_version": "1.0.0",
+            "graph_class": "truths", "provenance_summary": {},
+            "nodes": nodes, "edges": edges,
+            "audit_head": "", "audit_log": [], "diagnostics": [],
+        });
+        handle_from_snapshot(format!("{snap}")).expect("snapshot parses")
+    }
+
+    #[test]
+    fn get_symbol_bounds_per_group_and_states_the_totals() {
+        let handle = hub_handle();
+        let out: Value =
+            serde_json::from_str(&handle.get_symbol("hub".into(), 20, false).expect("symbol"))
+                .expect("json");
+        assert_eq!(out["total"], 25, "{out}");
+        assert_eq!(out["limit"], 20, "{out}");
+        assert_eq!(out["truncated"], true, "{out}");
+        assert_eq!(out["expand"], false, "{out}");
+        assert_eq!(out["incoming"]["calls"].as_array().expect("calls").len(), 20);
+        assert_eq!(out["group_totals"]["incoming"]["calls"], 25);
+    }
+
+    #[test]
+    fn get_symbol_expand_returns_the_complete_dossier() {
+        let handle = hub_handle();
+        let out: Value =
+            serde_json::from_str(&handle.get_symbol("hub".into(), 20, true).expect("symbol"))
+                .expect("json");
+        assert_eq!(out["truncated"], false, "{out}");
+        assert_eq!(out["expand"], true, "{out}");
+        assert_eq!(out["incoming"]["calls"].as_array().expect("calls").len(), 25);
+        assert_eq!(out["incoming_count"], 25);
+    }
+
+    #[test]
+    fn get_symbol_unknown_id_keeps_the_unknown_symbol_error() {
+        let handle = hub_handle();
+        let err = handle.get_symbol("nope".into(), 20, false).expect_err("unknown id");
+        assert!(err.reason.contains("unknown_symbol"), "err: {}", err.reason);
     }
 }

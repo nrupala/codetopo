@@ -267,10 +267,16 @@ class Codetopo {
     return parse(call(() => this._handle.searchSymbols(String(query), limit)));
   }
 
-  /** One symbol in full: node + incident edges + measurements. */
-  getSymbol(id) {
+  /**
+   * One symbol's dossier in the counted envelope: node + incident
+   * edges bounded per group at `limit` (default 20) with the true
+   * totals stated, plus measurements; `expand: true` returns the
+   * complete dossier.
+   */
+  getSymbol(id, options) {
     requireId(id, 'getSymbol');
-    return parse(call(() => this._handle.getSymbol(id)));
+    const opts = validateOptions(options, ['limit', 'expand'], 'getSymbol');
+    return parse(call(() => this._handle.getSymbol(id, limitOf(opts, 'getSymbol'), expandOf(opts, 'getSymbol'))));
   }
 
   descendants(id, options) {

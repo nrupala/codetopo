@@ -244,9 +244,14 @@ supertraits; TypeScript `extends` / `implements` clauses).
   top `limit` of the stated ranking); `symbol` on the CLI and MCP bounds each
   edge group at `limit` per group and states every group's total. The complete
   measured set is always one explicit request away (`--expand` on the CLI,
-  `expand` on MCP). (Named gap: the HTTP, C FFI, and napi symbol answers
-  still serialize the raw dossier unbounded, and only the CLI and MCP answers
-  carry the `limit` / `truncated` / `expand` envelope fields.)
+  `expand` on MCP). All five surfaces — CLI, MCP, HTTP, C FFI, and napi —
+  answer `symbol` with the same counted envelope from the shared
+  implementation: per-group bounding at `limit`, the true `total`, every
+  group's total, `truncated`, and `expand`, with `measurements` carried
+  through. Each surface keeps its native conventions around that shared
+  core (HTTP adds `index_id` and validates the parameters under the
+  server's discipline; the FFI takes optional JSON args with the same
+  defaults; napi takes an options object).
 
 ## 7. JSON export pathway
 

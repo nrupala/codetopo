@@ -111,3 +111,30 @@ fn openapi_paths_match_the_router() {
          (update the YAML and EXPECTED_ROUTES together)"
     );
 }
+
+/// The `/symbol` operation's parameter block: the lines from its
+/// path key to the next path key (cycle 6 — the route gained the
+/// closure pair, and this gate pins the contract it declares).
+fn symbol_operation_block(text: &str) -> String {
+    let start = text
+        .find("  /v1/graphs/{id}/symbol:")
+        .expect("symbol path declared");
+    let rest = &text[start + 1..];
+    let end = rest
+        .find("\n  /v1/")
+        .map(|i| i + 1)
+        .unwrap_or(rest.len());
+    rest[..end].to_string()
+}
+
+#[test]
+fn openapi_symbol_declares_the_bounding_parameters() {
+    let text = openapi_text();
+    let block = symbol_operation_block(&text);
+    for param in ["LimitParam", "ExpandParam", "NodeParam", "IndexId"] {
+        assert!(
+            block.contains(&format!("parameters/{param}'")),
+            "/symbol must declare {param} (cycle 6 parity):\n{block}"
+        );
+    }
+}
