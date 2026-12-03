@@ -326,11 +326,13 @@ impl GraphHandle {
         }))
     }
 
-    /// `codetopo_search_symbols` — `{query, total, results}`.
+    /// `codetopo_search_symbols` — `{query, total, results}`, where
+    /// `total` is the true match count, never the post-truncation
+    /// count (CODE_SCHEMA §6).
     #[napi]
     pub fn search_symbols(&self, query: String, limit: u32) -> Result<String> {
-        let hits = self.graph.search_symbols(&query, limit as usize);
-        to_json_string(&json!({ "query": query, "total": hits.len(), "results": hits }))
+        let counted = self.graph.search_symbols_counted(&query, limit as usize);
+        to_json_string(&json!({ "query": query, "total": counted.total, "results": counted.hits }))
     }
 
     /// `codetopo_get_symbol` — the symbol dossier, serialized by the

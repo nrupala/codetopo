@@ -39,9 +39,12 @@ explain code.
    `codetopo_search_symbols` finds it (the package prefix is the
    indexed directory's name, exactly as indexed).
 4. **Ask for counts first.** Tools return aggregate-first answers —
-   totals before lists. Read the count, decide if you need the list,
-   then expand. Do not open source files to answer a question the graph
-   already answered.
+   totals before lists. A bounded answer states its true total and
+   whether it was truncated (`total`, `truncated`, and per-group
+   totals on `codetopo_get_symbol`); the reported total is always the
+   full measured count, never the size of the page you received. Read
+   the count, decide if you need the list, then expand. Do not open
+   source files to answer a question the graph already answered.
 5. **Drill in only where the count points.** `codetopo_neighborhood`,
    `codetopo_get_symbol`, then — and only then — read the file.
 

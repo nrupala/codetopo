@@ -9,10 +9,10 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use codetopo_cli::{
-    default_package_name, describe_schema, index_repo, load_graph_from_db, node_kind_name,
-    print_diagnostics, print_diagnostics_json, print_id_list, print_id_list_json, print_stats,
-    print_stats_json, render_path, require_node, resolve_hmac_key, restore_snapshot, snapshot_db,
-    verify_db, verify_proof_file,
+    bound_dossier, default_package_name, describe_schema, dossier_value, index_repo,
+    load_graph_from_db, node_kind_name, print_diagnostics, print_diagnostics_json, print_id_list,
+    print_id_list_json, print_stats, print_stats_json, render_path, require_node, resolve_hmac_key,
+    restore_snapshot, snapshot_db, verify_db, verify_proof_file,
 };
 
 #[derive(Parser)]
@@ -276,11 +276,20 @@ enum Commands {
         json: bool,
     },
     /// One symbol in full: the node, its incident edges grouped by kind
-    /// and direction, and the counts (the DESIGN §3 dossier).
+    /// and direction, and the counts (the DESIGN §3 dossier). Edge
+    /// groups are bounded to --limit entries per group with every
+    /// total stated; --expand returns the complete dossier.
     Symbol {
         id: String,
         #[arg(long)]
         db: PathBuf,
+        /// Maximum edges returned per kind group (default 20); the
+        /// response always states the true totals.
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        /// Return every incident edge, unbounded.
+        #[arg(long)]
+        expand: bool,
         #[arg(long)]
         json: bool,
     },
@@ -292,6 +301,9 @@ enum Commands {
         db: PathBuf,
         #[arg(long, default_value_t = 20)]
         limit: usize,
+        /// Return every match, not just the top --limit.
+        #[arg(long)]
+        expand: bool,
         #[arg(long)]
         json: bool,
     },
@@ -872,7 +884,13 @@ fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
                 }
             }
         }
-        Commands::Symbol { id, db, json } => {
+        Commands::Symbol {
+            id,
+            db,
+            limit,
+            expand,
+            json,
+        } => {
             let graph = load_graph_from_db(&db)?;
             let dossier = graph
                 .dossier(&id)
@@ -881,9 +899,14 @@ fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
             if json {
                 println!(
                     "{}",
-                    serde_json::to_string_pretty(&dossier).expect("dossier serializes")
+                    serde_json::to_string_pretty(&dossier_value(&dossier, limit, expand))
+                        .expect("dossier serializes")
                 );
             } else {
+                let bounded = bound_dossier(
+                    &dossier,
+                    if expand { usize::MAX } else { limit },
+                );
                 println!("{} ({})", node.label, node_kind_name(node.kind));
                 println!("id: {}", node.id);
                 if !node.loc.file.is_empty() {
@@ -908,7 +931,7 @@ fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
                     }
                 }
                 println!("outgoing: {}", dossier.outgoing_count);
-                for (kind, edges) in &dossier.outgoing {
+                for (kind, edges) in &bounded.outgoing {
                     for e in edges {
                         match e.line {
                             Some(line) => println!("  {kind} -> {} (line {line})", e.to),
@@ -917,7 +940,7 @@ fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
                     }
                 }
                 println!("incoming: {}", dossier.incoming_count);
-                for (kind, edges) in &dossier.incoming {
+                for (kind, edges) in &bounded.incoming {
                     for e in edges {
                         match e.line {
                             Some(line) => println!("  {kind} <- {} (line {line})", e.from),
@@ -925,30 +948,79 @@ fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
                         }
                     }
                 }
+                if !expand && bounded.truncated {
+                    let total = dossier.outgoing_count + dossier.incoming_count;
+                    let mut cut: Vec<String> = Vec::new();
+                    for (kind, edges) in &bounded.outgoing {
+                        let group_total = bounded.outgoing_totals[kind];
+                        if edges.len() < group_total {
+                            cut.push(format!(
+                                "outgoing {kind} {} of {group_total}",
+                                edges.len()
+                            ));
+                        }
+                    }
+                    for (kind, edges) in &bounded.incoming {
+                        let group_total = bounded.incoming_totals[kind];
+                        if edges.len() < group_total {
+                            cut.push(format!(
+                                "incoming {kind} {} of {group_total}",
+                                edges.len()
+                            ));
+                        }
+                    }
+                    println!(
+                        "showing {} of {total} edges (limit {limit} per group; truncated: {}) — use --expand for the full dossier",
+                        bounded.shown,
+                        cut.join(", ")
+                    );
+                }
             }
         }
         Commands::Search {
             query,
             db,
             limit,
+            expand,
             json,
         } => {
             let graph = load_graph_from_db(&db)?;
-            let hits = graph.search_symbols(&query, limit);
+            let counted = graph.search_symbols_counted(
+                &query,
+                if expand { usize::MAX } else { limit },
+            );
+            let truncated = !expand && counted.total > counted.hits.len();
             if json {
                 println!(
                     "{}",
-                    serde_json::json!({"query": query, "total": hits.len(), "results": hits})
+                    serde_json::json!({
+                        "query": query,
+                        "total": counted.total,
+                        "limit": limit,
+                        "truncated": truncated,
+                        "expand": expand,
+                        "results": counted.hits,
+                    })
                 );
             } else {
-                println!("{} result(s) for '{query}'", hits.len());
-                for n in hits {
+                println!(
+                    "{} result(s) of {} for '{query}'",
+                    counted.hits.len(),
+                    counted.total
+                );
+                for n in &counted.hits {
                     println!(
                         "{}  ({}, {}:{})",
                         n.id,
                         node_kind_name(n.kind),
                         n.loc.file,
                         n.loc.line
+                    );
+                }
+                if truncated {
+                    println!(
+                        "(truncated at limit {limit}; use --expand for all {} matches)",
+                        counted.total
                     );
                 }
             }

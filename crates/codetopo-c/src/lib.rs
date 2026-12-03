@@ -512,8 +512,10 @@ fn query_inner(handle: &codetopo_graph, op: &str, args: &Value) -> Result<Value,
         "search_symbols" => {
             let query = req_str(args, "query", &["q"])?;
             let limit = opt_usize(args, "limit", 20)?;
-            let hits = graph.search_symbols(&query, limit);
-            Ok(json!({"query": query, "total": hits.len(), "results": hits}))
+            // The counted search: `total` is the true match count,
+            // never the post-truncation count (CODE_SCHEMA §6).
+            let counted = graph.search_symbols_counted(&query, limit);
+            Ok(json!({"query": query, "total": counted.total, "results": counted.hits}))
         }
         "get_symbol" => {
             let id = req_str(args, "node", &["id"])?;

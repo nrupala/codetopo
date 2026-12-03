@@ -432,13 +432,15 @@ pub fn tool_catalog() -> Vec<Value> {
         json!({
             "name": "codetopo_get_symbol",
             "title": "Get one symbol in full",
-            "description": "One node in full - kind, location, tier, defines and refs - plus its incident edges grouped by kind and direction, with counts (containment excluded). Errors when the id is unknown.",
+            "description": "One node in full - kind, location, tier, defines and refs - plus its incident edges grouped by kind and direction, with counts (containment excluded). Edge groups are bounded at limit entries per group (default 20); the answer states the true total, each group's total, and whether it was truncated - expand returns the complete dossier. Errors when the id is unknown.",
             "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "db_path": {"type": "string", "description": "Path to the index database."},
                     "node": {"type": "string", "description": "Node id to fetch."},
+                    "limit": {"type": "integer", "description": "Maximum edges returned per kind group. Default 20."},
+                    "expand": {"type": "boolean", "description": "Return the complete dossier, every incident edge. Default false."},
                 },
                 "required": ["db_path", "node"],
             },
@@ -446,7 +448,7 @@ pub fn tool_catalog() -> Vec<Value> {
         json!({
             "name": "codetopo_search_symbols",
             "title": "Search symbols by name",
-            "description": "Find symbols by name (case-insensitive substring of the label) - the discovery step before the exact-id queries.",
+            "description": "Find symbols by name (case-insensitive substring of the label) - the discovery step before the exact-id queries. The answer states the true total match count and whether the results were truncated at limit; expand returns every match.",
             "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
             "inputSchema": {
                 "type": "object",
@@ -454,6 +456,7 @@ pub fn tool_catalog() -> Vec<Value> {
                     "db_path": {"type": "string", "description": "Path to the index database."},
                     "query": {"type": "string", "description": "Name fragment to search for."},
                     "limit": {"type": "integer", "description": "Maximum results (default 20)."},
+                    "expand": {"type": "boolean", "description": "Return every match, ignoring limit. Default false."},
                 },
                 "required": ["db_path", "query"],
             },
@@ -759,12 +762,17 @@ fn tool_neighborhood(args: &Value) -> Result<Value, ToolError> {
 fn tool_get_symbol(args: &Value) -> Result<Value, ToolError> {
     let graph = open_graph(args)?;
     let node_id = require_str(args, "node")?;
-    // The DESIGN §3 dossier, serialized by the core type itself — the same
-    // object the CLI prints and the HTTP symbol route returns.
+    // The DESIGN §3 dossier under returned-volume discipline: the
+    // shared envelope (codetopo_cli::dossier_value) states the true
+    // totals and bounds each edge group at `limit` unless `expand`
+    // asks for the complete dossier — the same answer the CLI's
+    // `symbol --json` prints.
     let dossier = graph
         .dossier(node_id)
         .ok_or_else(|| ToolError::UnknownNode(node_id.to_string()))?;
-    serde_json::to_value(dossier).map_err(|e| ToolError::Cli(CliError::Json(e)))
+    let limit = optional_limit(args)?;
+    let expand = optional_bool(args, "expand")?;
+    Ok(codetopo_cli::dossier_value(&dossier, limit, expand))
 }
 
 /// `codetopo_metrics` — coupling and cohesion measurements for every
@@ -902,9 +910,22 @@ fn tool_diagnose_hotspot(args: &Value) -> Result<Value, ToolError> {
 fn tool_search_symbols(args: &Value) -> Result<Value, ToolError> {
     let graph = open_graph(args)?;
     let query = require_str(args, "query")?;
-    let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(20) as usize;
-    let hits = graph.search_symbols(query, limit);
-    Ok(json!({"query": query, "total": hits.len(), "results": hits}))
+    let limit = optional_limit(args)?;
+    let expand = optional_bool(args, "expand")?;
+    // The counted search: `total` is the true match count, stated
+    // beside the bounded hits — never the post-truncation count.
+    let counted = graph.search_symbols_counted(
+        query,
+        if expand { usize::MAX } else { limit },
+    );
+    Ok(json!({
+        "query": query,
+        "total": counted.total,
+        "limit": limit,
+        "truncated": !expand && counted.total > counted.hits.len(),
+        "expand": expand,
+        "results": counted.hits,
+    }))
 }
 
 /// `tools/call`, including the parse-error case where there is no usable id.
@@ -1505,6 +1526,76 @@ mod tests {
             .any(|k| k == "function"));
     }
 
+    // -- returned-volume discipline: search totals + bounded dossier -----
+
+    #[test]
+    fn search_symbols_states_the_true_total_and_truncation() {
+        let (_dir, db_path) = fixture_index();
+        // Every fixture label (handle, query, connect, send, and the
+        // structural nodes) contains "e": far more matches than 2.
+        let bounded = result_of(
+            "codetopo_search_symbols",
+            &args(&db_path, json!({"query": "e", "limit": 2})),
+        );
+        let total = bounded["total"].as_u64().expect("total is a number") as usize;
+        assert!(total > 2, "fixture must have more than 2 matches: {bounded}");
+        assert_eq!(bounded["results"].as_array().unwrap().len(), 2);
+        assert_eq!(bounded["truncated"], true);
+        assert_eq!(bounded["expand"], false);
+        // Expand returns the whole measured set, and says so.
+        let full = result_of(
+            "codetopo_search_symbols",
+            &args(&db_path, json!({"query": "e", "limit": 2, "expand": true})),
+        );
+        assert_eq!(full["total"], total, "the total does not move with the bound");
+        assert_eq!(full["results"].as_array().unwrap().len(), total);
+        assert_eq!(full["truncated"], false);
+        assert_eq!(full["expand"], true);
+    }
+
+    #[test]
+    fn get_symbol_states_totals_and_bounds_its_groups() {
+        let (_dir, db_path) = fixture_index();
+        let node = a_function_id(&db_path);
+        let bounded = result_of(
+            "codetopo_get_symbol",
+            &args(&db_path, json!({"node": node, "limit": 1})),
+        );
+        assert_eq!(bounded["node"]["id"], node);
+        let total = bounded["total"].as_u64().expect("total") as usize;
+        let out_c = bounded["outgoing_count"].as_u64().expect("outgoing_count") as usize;
+        let in_c = bounded["incoming_count"].as_u64().expect("incoming_count") as usize;
+        assert_eq!(total, out_c + in_c, "total is the dossier's true edge count");
+        assert_eq!(bounded["limit"], 1);
+        // Every group in the bounded answer holds at most `limit`
+        // edges, and group_totals states each group's true size.
+        for direction in ["outgoing", "incoming"] {
+            for (kind, edges) in bounded[direction].as_object().expect("groups") {
+                assert!(
+                    edges.as_array().unwrap().len() <= 1,
+                    "{direction} {kind} exceeds the per-group limit"
+                );
+                let stated = bounded["group_totals"][direction][kind]
+                    .as_u64()
+                    .expect("group total") as usize;
+                assert!(stated >= edges.as_array().unwrap().len());
+            }
+        }
+        // Expand returns every edge the counts promise.
+        let full = result_of(
+            "codetopo_get_symbol",
+            &args(&db_path, json!({"node": node, "expand": true})),
+        );
+        assert_eq!(full["truncated"], false);
+        let mut shown = 0usize;
+        for direction in ["outgoing", "incoming"] {
+            for (_kind, edges) in full[direction].as_object().expect("groups") {
+                shown += edges.as_array().unwrap().len();
+            }
+        }
+        assert_eq!(shown, total, "expand shows the full measured set");
+    }
+
     // -- analytics depth: diagnostics read + symbol dossier ----------------
 
     /// A planted repository — a mutual call (a cycle), a duplicated
@@ -1815,7 +1906,11 @@ mod tests {
     }
 
     #[test]
-    fn get_symbol_returns_the_core_dossier_for_every_node() {
+    fn get_symbol_returns_the_shared_dossier_value_for_every_node() {
+        // Parity with the shared envelope (codetopo_cli::dossier_value
+        // at the defaults), not the raw core dossier: since cycle 4
+        // the tool answers under returned-volume discipline — the
+        // envelope states the true totals and bounds the groups.
         let (_dir, db_path) = fixture_index();
         let graph = load_graph_from_db(&db_path).expect("graph loads");
         for node in graph.nodes() {
@@ -1823,9 +1918,9 @@ mod tests {
                 "codetopo_get_symbol",
                 &args(&db_path, json!({"node": node.id})),
             );
-            let core = serde_json::to_value(graph.dossier(&node.id).expect("dossier"))
-                .expect("dossier serializes");
-            assert_eq!(fetched, core, "dossier parity for {}", node.id);
+            let expected =
+                codetopo_cli::dossier_value(&graph.dossier(&node.id).expect("dossier"), 20, false);
+            assert_eq!(fetched, expected, "dossier parity for {}", node.id);
         }
     }
 }

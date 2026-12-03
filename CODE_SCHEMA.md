@@ -202,7 +202,16 @@ supertraits; TypeScript `extends` / `implements` clauses).
   must not synthesize one by reversing edges
 - `neighborhood(id, depth)` — k-hop subgraph, both directions
 - **Aggregate-first:** default responses are counts/summaries; full dumps require
-  explicit `expand`
+  explicit `expand`. A bounded response states the true total, the limit in
+  force, and whether it was truncated, beside the list it returns — truncation
+  is never silent, and a reported total is always the pre-truncation count.
+  `search` reports the true match count on every surface (its hits are the
+  top `limit` of the stated ranking); `symbol` on the CLI and MCP bounds each
+  edge group at `limit` per group and states every group's total. The complete
+  measured set is always one explicit request away (`--expand` on the CLI,
+  `expand` on MCP). (Named gap: the HTTP, C FFI, and napi symbol answers
+  still serialize the raw dossier unbounded, and only the CLI and MCP answers
+  carry the `limit` / `truncated` / `expand` envelope fields.)
 
 ## 7. JSON export pathway
 
