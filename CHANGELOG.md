@@ -37,6 +37,23 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
 
 ## [Unreleased]
 
+- **Crash records for the hosted server and bridge** (ship-evidence
+  census item C-3). Both binaries install a panic hook at startup
+  and write a `fatal-exit` record when `run()` fails, into
+  `<data_dir>/crash-records/` — one plain-text record per death
+  carrying the binary, version, kind, timestamp, pid, thread,
+  uptime, and (for panics) the message, location and a bounded
+  backtrace summary. Panic text is untrusted: it is redacted
+  (secret prefixes, Stripe ids, emails, long hex runs, `Bearer`
+  values) and length-capped before it touches disk; the hook
+  itself runs under `catch_unwind` and swallows every IO error;
+  writes are atomic for readers and rotation keeps the newest 10
+  records per binary. The diagnostics bundle's `crash-records.json`
+  now inventories the real records (the section previously stated
+  that none were written), and each record ships in the bundle as
+  its own redacted section. Live on the host once this build is
+  deployed and read back.
+
 - **Per-request operational logging for the hosted server and
   bridge.** Both binaries now write exactly one line per request
   to stderr (the journal): method, route, status, outcome class,
