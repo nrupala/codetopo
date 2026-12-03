@@ -1050,6 +1050,19 @@ pub struct PathStep {
     pub kind: EdgeKind,
 }
 
+/// The result of a counted symbol search: the ranked hits a surface
+/// asked for, plus the TRUE number of nodes that matched the query
+/// before truncation. The total exists so a bounded response can state
+/// what it withheld (CODE_SCHEMA §6: aggregate-first, truncation never
+/// silent) instead of reporting the truncated count as the total.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SearchHits<'a> {
+    /// Every node that matched the query, before the limit was taken.
+    pub total: usize,
+    /// The top `limit` matches in the search's stated ranking.
+    pub hits: Vec<&'a Node>,
+}
+
 /// A k-hop subgraph: the nodes plus the edges between them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Subgraph {
@@ -1271,9 +1284,21 @@ impl Graph {
     /// This is the entry point the exact-id queries always assumed a
     /// caller already had (DESIGN §3's Layer-1 discovery gap).
     pub fn search_symbols(&self, query: &str, limit: usize) -> Vec<&Node> {
+        self.search_symbols_counted(query, limit).hits
+    }
+
+    /// [`Graph::search_symbols`] with the true match count kept: the
+    /// total is the number of nodes that matched at all, counted before
+    /// the ranked list is truncated to `limit`. Surfaces that bound
+    /// their response state this total beside the hits, so a truncated
+    /// answer never reads as the whole set (CODE_SCHEMA §6).
+    pub fn search_symbols_counted(&self, query: &str, limit: usize) -> SearchHits<'_> {
         let q = query.trim().to_lowercase();
-        if q.is_empty() || limit == 0 {
-            return Vec::new();
+        if q.is_empty() {
+            return SearchHits {
+                total: 0,
+                hits: Vec::new(),
+            };
         }
         let mut scored: Vec<(u8, u8, &str, &Node)> = Vec::new();
         for node in self.nodes.values() {
@@ -1292,7 +1317,13 @@ impl Graph {
             scored.push((rank, self.profile.resolve_rank(&node.kind), &node.id, node));
         }
         scored.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)).then_with(|| a.2.cmp(b.2)));
-        scored.into_iter().take(limit).map(|(_, _, _, n)| n).collect()
+        let total = scored.len();
+        let hits = scored
+            .into_iter()
+            .take(limit)
+            .map(|(_, _, _, n)| n)
+            .collect();
+        SearchHits { total, hits }
     }
 
     pub fn neighborhood(&self, id: &str, depth: u32) -> Subgraph {
@@ -2067,6 +2098,46 @@ mod tests {
         assert!(g.search_symbols("", 20).is_empty(), "empty query finds nothing");
         assert!(g.search_symbols("parse", 0).is_empty(), "zero limit finds nothing");
         assert!(g.search_symbols("zzz", 20).is_empty(), "no match, no results");
+    }
+
+    #[test]
+    fn search_symbols_counted_reports_the_true_total_before_truncation() {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "t",
+            "m.rs",
+            "t::m",
+            vec![
+                sym("t::m::parse", NodeKind::Function, 1),
+                sym("t::m::parse_file", NodeKind::Function, 2),
+                sym("t::m::reparse", NodeKind::Function, 3),
+                sym("t::parse::helper", NodeKind::Function, 4),
+                sym("t::m::other", NodeKind::Function, 5),
+            ],
+            Vec::new(),
+            Vec::new(),
+        ));
+        let (g, _diags) = b.build();
+        // Four nodes match "parse"; a limit of 2 must not shrink the
+        // reported total, and the hits stay the ranked prefix.
+        let counted = g.search_symbols_counted("parse", 2);
+        assert_eq!(counted.total, 4, "total counts matches before truncation");
+        let hit_ids: Vec<&str> = counted.hits.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(hit_ids, vec!["t::m::parse", "t::m::parse_file"]);
+        // The hits-only wrapper returns exactly the counted hits.
+        let plain: Vec<&str> = g
+            .search_symbols("parse", 2)
+            .iter()
+            .map(|n| n.id.as_str())
+            .collect();
+        assert_eq!(plain, hit_ids, "wrapper and counted hits agree");
+        // A zero limit still reports the true total, with no hits.
+        let zero = g.search_symbols_counted("parse", 0);
+        assert_eq!(zero.total, 4);
+        assert!(zero.hits.is_empty());
+        // Empty and unmatched queries report a true zero.
+        assert_eq!(g.search_symbols_counted("", 20).total, 0);
+        assert_eq!(g.search_symbols_counted("zzz", 20).total, 0);
     }
 
     /// 0.9.0 T1 (Aarona's fixture, reduced to the builder): the Python

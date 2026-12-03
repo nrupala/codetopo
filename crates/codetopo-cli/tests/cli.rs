@@ -509,6 +509,103 @@ fn discovery_commands_and_json_output() {
     let _ = std::fs::remove_dir_all(&workdir);
 }
 
+/// Returned-volume discipline (synthesis loop cycle 4): `search`
+/// reports the TRUE match count and states its truncation; `symbol`
+/// bounds each edge group and states every total; `--expand` returns
+/// the complete measured set on both. The fixture is generated: 25
+/// `probe_*` functions (more than the default limit of 20), all
+/// called by one `hub` function.
+#[test]
+fn volume_discipline_search_and_symbol() {
+    let workdir = workdir("volume");
+    let repo = workdir.join("repo");
+    std::fs::create_dir_all(&repo).expect("create repo dir");
+    let mut src = String::new();
+    for i in 0..25 {
+        src.push_str(&format!("def probe_{i:02}():\n    return {i}\n\n"));
+    }
+    src.push_str("def hub():\n    return sum([\n");
+    for i in 0..25 {
+        src.push_str(&format!("        probe_{i:02}(),\n"));
+    }
+    src.push_str("    ])\n");
+    std::fs::write(repo.join("hub.py"), src).expect("write hub.py");
+    let db = workdir.join("index.db");
+    index_repo(&repo, &db, "fixture", None, None).expect("index_repo succeeds");
+    let graph = load_graph_from_db(&db).expect("load graph");
+    let hub_id = find_id(&graph, NodeKind::Function, "hub");
+    let bin = env!("CARGO_BIN_EXE_codetopo");
+    let run = |args: &[&str]| {
+        Command::new(bin)
+            .args(args)
+            .arg("--db")
+            .arg(&db)
+            .output()
+            .expect("run codetopo binary")
+    };
+    let as_json = |out: &std::process::Output| -> serde_json::Value {
+        assert!(out.status.success(), "command succeeds");
+        serde_json::from_slice(&out.stdout).expect("stdout is JSON")
+    };
+
+    // --- search: the total is the true count, not the page size ---
+    let bounded = as_json(&run(&["search", "probe", "--json"]));
+    let total = bounded["total"].as_u64().expect("search total");
+    assert!(total >= 25, "25 probe functions match: {bounded}");
+    assert_eq!(bounded["results"].as_array().unwrap().len(), 20);
+    assert_eq!(bounded["truncated"], true);
+    assert_eq!(bounded["limit"], 20);
+    let full = as_json(&run(&["search", "probe", "--expand", "--json"]));
+    assert_eq!(full["total"], total, "the total does not move with the bound");
+    assert_eq!(full["results"].as_array().unwrap().len() as u64, total);
+    assert_eq!(full["truncated"], false);
+    // text form states the same totals
+    let out = run(&["search", "probe"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.contains(&format!("20 result(s) of {total}")),
+        "text search states shown of total: {text}"
+    );
+    assert!(text.contains("truncated at limit 20"), "text search states truncation: {text}");
+
+    // --- symbol: groups bounded per group, totals stated ---
+    let full = as_json(&run(&["symbol", &hub_id, "--expand", "--json"]));
+    let full_total = full["total"].as_u64().expect("dossier total");
+    assert!(full_total >= 25, "hub calls 25 probes: {full}");
+    assert_eq!(full["truncated"], false);
+    let calls_total = full["group_totals"]["outgoing"]["calls"]
+        .as_u64()
+        .expect("calls group total");
+    assert!(calls_total >= 25, "calls group holds the probe calls: {full}");
+    assert_eq!(
+        full["outgoing"]["calls"].as_array().unwrap().len() as u64,
+        calls_total,
+        "expand shows the whole group"
+    );
+    let bounded = as_json(&run(&["symbol", &hub_id, "--json"]));
+    assert_eq!(bounded["total"], full_total, "the total does not move");
+    assert_eq!(bounded["truncated"], true);
+    assert_eq!(
+        bounded["outgoing"]["calls"].as_array().unwrap().len(),
+        20,
+        "the calls group is bounded at the default limit"
+    );
+    assert_eq!(
+        bounded["group_totals"]["outgoing"]["calls"], calls_total,
+        "the bounded answer states the group's true total"
+    );
+    // text form states what was withheld
+    let out = run(&["symbol", &hub_id]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.contains(&format!("outgoing calls 20 of {calls_total}")),
+        "text symbol names the truncated group: {text}"
+    );
+    assert!(text.contains("--expand"), "text symbol names the way out: {text}");
+
+    let _ = std::fs::remove_dir_all(&workdir);
+}
+
 /// Package/workspace discovery: files under a Cargo.toml
 /// `[package]` or a package.json `name` are indexed under that
 /// package with package-relative paths (the extract contract's
