@@ -28,12 +28,14 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Query, State};
+use axum::extract::{DefaultBodyLimit, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode};
+use axum::middleware::Next;
 use axum::response::{Html, IntoResponse};
 use axum::routing::{get, post};
 use axum::{Form, Json, Router};
 use codetopo_server::keys::KeyStore;
+use codetopo_server::reqlog;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -95,6 +97,19 @@ pub struct BridgeState {
 /// closed state observable from a single place
 /// ([`operator_authorised`]).
 pub fn router(state: Arc<BridgeState>) -> Router {
+    router_with_sink(state, reqlog::LogSink::stderr())
+}
+
+/// Builds the bridge router with an explicit per-request log sink.
+/// [`router`] delegates with the stderr sink; tests pass a capturing
+/// sink and assert on exactly the lines emitted. The logging layer
+/// wraps the whole router (see [`log_layer`]), so every route — and
+/// every unmatched path — leaves its one line.
+pub fn router_with_sink(state: Arc<BridgeState>, sink: reqlog::LogSink) -> Router {
+    let log_state = LogLayerState {
+        sink,
+        healthz: Arc::new(reqlog::HealthzLimiter::new()),
+    };
     Router::new()
         .route("/billing/webhook", post(webhook))
         .route_layer(DefaultBodyLimit::max(MAX_WEBHOOK_BODY))
@@ -104,6 +119,73 @@ pub fn router(state: Arc<BridgeState>) -> Router {
         .route("/diagnostics", get(diagnostics_page))
         .route("/diagnostics/bundle", get(diagnostics_bundle))
         .with_state(state)
+        .layer(axum::middleware::from_fn_with_state(log_state, log_layer))
+}
+
+/// State the logging layer carries: the sink, and the `/healthz`
+/// limiter shared by every request this router serves.
+#[derive(Clone)]
+struct LogLayerState {
+    sink: reqlog::LogSink,
+    healthz: Arc<reqlog::HealthzLimiter>,
+}
+
+/// Marker the webhook handler places in the response extensions on
+/// the paths where the Stripe event was signature-verified and
+/// parsed, so the logging layer can carry its type on the line. It is
+/// never placed in a body or a header, and the event *id* is never
+/// placed anywhere near it — ids are tenant-shaped; the type is a
+/// Stripe vocabulary word.
+#[derive(Debug, Clone)]
+pub struct StripeEventType(pub String);
+
+/// One operational line per request, on every exit path (see
+/// [`codetopo_server::reqlog`]). Reads only the method, the path, the
+/// response status, and the [`StripeEventType`] the webhook handler
+/// left in the response extensions; it never inspects a body or a
+/// header, and the path it logs never carries a query string — `GET
+/// /claim` arrives with a checkout session id in its query, and that
+/// value must never reach the journal. The bridge's routes are all
+/// literal, so the path is the route; an unmatched path is logged as
+/// itself, truncated by [`reqlog::path_for_log`]. `/healthz` is
+/// rate-limited through the limiter: a supervisor's liveness poll
+/// must not dominate the journal.
+async fn log_layer(
+    State(log): State<LogLayerState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let started = std::time::Instant::now();
+    let method = request.method().to_string();
+    let route = reqlog::path_for_log(request.uri());
+    let is_healthz = route == "/healthz";
+    let response = next.run(request).await;
+    let status = response.status();
+    let duration_ms = started.elapsed().as_millis() as u64;
+    if is_healthz {
+        if let Some(suppressed) = log.healthz.record() {
+            log.sink.emit(&reqlog::bridge_healthz_line(
+                &method,
+                &route,
+                status,
+                duration_ms,
+                suppressed,
+            ));
+        }
+        return response;
+    }
+    let event = response
+        .extensions()
+        .get::<StripeEventType>()
+        .map(|marker| marker.0.as_str());
+    log.sink.emit(&reqlog::bridge_line(
+        &method,
+        &route,
+        status,
+        duration_ms,
+        event,
+    ));
+    response
 }
 
 /// `POST /billing/webhook`: verify, parse, apply.
@@ -111,7 +193,7 @@ async fn webhook(
     State(state): State<Arc<BridgeState>>,
     headers: HeaderMap,
     body: Bytes,
-) -> impl IntoResponse {
+) -> Response {
     let signature = headers
         .get("stripe-signature")
         .and_then(|value| value.to_str().ok())
@@ -120,7 +202,8 @@ async fn webhook(
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "error": "invalid_signature" })),
-        );
+        )
+            .into_response();
     }
     let event: WebhookEvent = match serde_json::from_slice(&body) {
         Ok(event) => event,
@@ -128,7 +211,8 @@ async fn webhook(
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "invalid_payload" })),
-            );
+            )
+                .into_response();
         }
     };
     match apply_event(
@@ -139,10 +223,19 @@ async fn webhook(
         &event,
         now_unix_secs(),
     ) {
-        Ok(outcome) => (
-            StatusCode::OK,
-            Json(json!({ "ok": true, "outcome": format!("{outcome:?}").to_lowercase() })),
-        ),
+        Ok(outcome) => {
+            let mut response = (
+                StatusCode::OK,
+                Json(json!({ "ok": true, "outcome": format!("{outcome:?}").to_lowercase() })),
+            )
+                .into_response();
+            // The event is signature-verified and parsed at this
+            // point: its type may ride the request's log line.
+            response
+                .extensions_mut()
+                .insert(StripeEventType(event.event_type.clone()));
+            response
+        }
         Err(err) => {
             // Server-side only, and BridgeError never carries secrets,
             // tokens, or signature material (see its docs).
@@ -150,10 +243,15 @@ async fn webhook(
                 "codetopo-bridge: event {} ({}) failed: {err}",
                 event.event_id, event.event_type
             );
-            (
+            let mut response = (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": "internal" })),
             )
+                .into_response();
+            response
+                .extensions_mut()
+                .insert(StripeEventType(event.event_type.clone()));
+            response
         }
     }
 }
