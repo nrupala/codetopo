@@ -410,39 +410,91 @@ fn store_health_json(
     })))
 }
 
-/// The crash-records section. The binaries do not yet write crash
-/// records (census C-3, PROPOSED 2026-12-19); the section states that
-/// plainly today, and reports what the expected directory holds if it
-/// exists. Directory contents are counted, never read — a crash record
-/// may carry a backtrace with paths, and this section's job is to say
-/// whether any exist, not to ship them.
+/// The crash-records section: the inventory of what the hosted
+/// binaries' crash capture (census C-3) has written into
+/// `<data_dir>/crash-records/`. This section carries names, sizes and
+/// modification times only; the records themselves ship as their own
+/// sections (see [`crash_record_sections`]), redacted.
 fn crash_records_json(inputs: &BundleInputs) -> String {
-    let dir = inputs.data_dir.join("crash-records");
-    let value = if !dir.exists() {
-        json!({
+    pretty(&crash_inventory(&inputs.data_dir))
+}
+
+/// The inventory value behind [`crash_records_json`], split out so
+/// it is testable against a bare directory. `count` is the total
+/// number of record files (`.txt`); `files` lists the newest
+/// [`CRASH_INVENTORY_MAX`] of them, newest first by modification
+/// time (name breaks ties). In-flight atomic-write temporaries
+/// (`.<name>.tmp-<pid>`) are not records and never appear here.
+fn crash_inventory(data_dir: &Path) -> serde_json::Value {
+    const CRASH_INVENTORY_MAX: usize = 20;
+
+    let dir = data_dir.join("crash-records");
+    if !dir.exists() {
+        return json!({
             "available": false,
-            "note": "crash-records directory absent; the binaries do not yet write \
-                     crash records (census item C-3, PROPOSED 2026-12-19), so this \
-                     section is expected to be empty today",
-        })
-    } else {
-        match std::fs::read_dir(&dir) {
-            Ok(entries) => {
-                let count = entries.filter(|e| e.is_ok()).count();
-                json!({
-                    "available": true,
-                    "count": count,
-                    "note": "crash records are counted only; the binaries do not yet \
-                             write them (census item C-3, PROPOSED 2026-12-19)",
-                })
-            }
-            Err(err) => json!({
+            "count": 0,
+            "files": [],
+            "note": "no crash records have been written yet; crash capture is \
+                     installed in both binaries (census item C-3) and the \
+                     directory is created on the first crash",
+        });
+    }
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(err) => {
+            return json!({
                 "available": false,
+                "count": 0,
+                "files": [],
                 "note": format!("crash-records directory unreadable: {err}"),
-            }),
+            });
         }
     };
-    pretty(&value)
+
+    let mut files: Vec<(String, u64, u64)> = Vec::new(); // (name, size, modified_unix)
+    for entry in entries.flatten() {
+        let name = match entry.file_name().into_string() {
+            Ok(name) => name,
+            Err(_) => continue,
+        };
+        if !name.ends_with(".txt") || name.contains(".tmp-") {
+            continue;
+        }
+        let meta = match entry.metadata() {
+            Ok(meta) if meta.is_file() => meta,
+            _ => continue,
+        };
+        let modified_unix = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        files.push((name, meta.len(), modified_unix));
+    }
+
+    let count = files.len();
+    files.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| b.0.cmp(&a.0)));
+    files.truncate(CRASH_INVENTORY_MAX);
+    let file_values: Vec<serde_json::Value> = files
+        .into_iter()
+        .map(|(name, size_bytes, modified_unix)| {
+            json!({
+                "name": name,
+                "size_bytes": size_bytes,
+                "modified_unix": modified_unix,
+            })
+        })
+        .collect();
+
+    json!({
+        "available": true,
+        "count": count,
+        "files": file_values,
+        "note": "written by the codetopo-server and codetopo-bridge binaries on \
+                 panic or fatal exit (census item C-3); each record is included \
+                 in this bundle as its own section, redacted",
+    })
 }
 
 /// Adds one section per regular file in `<data_dir>/crash-records/`,
@@ -480,6 +532,11 @@ fn crash_record_sections(inputs: &BundleInputs) -> Vec<Section> {
             Some(name) => name,
             None => continue,
         };
+        // An in-flight atomic write (`.<name>.tmp-<pid>`) is not a
+        // record yet; the rename makes it one, whole.
+        if file_name.contains(".tmp-") {
+            continue;
+        }
         // Read at most MAX_BYTES.
         let bytes = match std::fs::read(&path) {
             Ok(mut bytes) => {
@@ -684,9 +741,12 @@ fn readme_text(inputs: &BundleInputs) -> String {
          Operator-visible paths:\n\
          {paths}\
          \n\
-         Crash records: the binaries do not yet write them (census item\n\
-         C-3, PROPOSED 2026-12-19); the crash-records section states\n\
-         their absence plainly today.\n",
+         Crash records: both binaries write them (census item C-3) — a\n\
+         panic hook and a fatal-exit path leave one record per death in\n\
+         the crash-records directory, panic text redacted and capped\n\
+         before it touches disk, the newest 10 kept per binary. The\n\
+         crash-records.json section inventories them and each record is\n\
+         included as its own section, redacted again here.\n",
         support = SUPPORT_EMAIL,
         paths = paths,
     )
@@ -1428,5 +1488,55 @@ mod tests {
         assert!(!all_text.contains(planted_whsec), "planted whsec leaked");
         assert!(!all_text.contains(planted_hex), "planted hex leaked");
         assert!(!all_text.contains("k_planted"), "planted key_id leaked");
+    }
+
+    // ---- crash_inventory (census C-3) -------------------------------
+
+    #[test]
+    fn crash_inventory_absent_dir_reports_unavailable() {
+        let dir = tempfile::tempdir().unwrap();
+        let value = crash_inventory(dir.path());
+        assert_eq!(value["available"], json!(false));
+        assert_eq!(value["count"], json!(0));
+        assert_eq!(value["files"], json!([]));
+        assert!(
+            value["note"]
+                .as_str()
+                .unwrap_or("")
+                .contains("no crash records have been written yet"),
+            "note: {}",
+            value["note"]
+        );
+    }
+
+    #[test]
+    fn crash_inventory_lists_records_newest_first_and_skips_non_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let crash_dir = dir.path().join("crash-records");
+        std::fs::create_dir_all(&crash_dir).unwrap();
+        std::fs::write(crash_dir.join("codetopo-server-1000-1.txt"), "a").unwrap();
+        std::fs::write(crash_dir.join("codetopo-server-2000-1.txt"), "bb").unwrap();
+        std::fs::write(crash_dir.join("codetopo-bridge-1500-1.txt"), "ccc").unwrap();
+        // Not records: a note file and an in-flight atomic write.
+        std::fs::write(crash_dir.join("notes.md"), "ignore me").unwrap();
+        std::fs::write(
+            crash_dir.join(".codetopo-server-3000-1.txt.tmp-1"),
+            "partial",
+        )
+        .unwrap();
+
+        let value = crash_inventory(dir.path());
+        assert_eq!(value["available"], json!(true));
+        assert_eq!(value["count"], json!(3));
+        let files = value["files"].as_array().expect("files array");
+        assert_eq!(files.len(), 3);
+        let names: Vec<&str> = files.iter().filter_map(|f| f["name"].as_str()).collect();
+        assert!(
+            names.iter().all(|n| n.ends_with(".txt") && !n.contains(".tmp-")),
+            "names: {names:?}"
+        );
+        // Sizes ride along; the 3-byte bridge record is present.
+        assert!(files.iter().any(|f| f["size_bytes"] == json!(3)));
+        assert!(files.iter().all(|f| f["modified_unix"].is_u64()));
     }
 }

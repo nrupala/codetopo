@@ -319,3 +319,102 @@ async fn planted_secrets_never_reach_the_bundle() {
         "metering tail should retain the surviving fields of the normal record: {metering_tail}"
     );
 }
+
+/// Census C-3: crash records the binaries write into
+/// `<data_dir>/crash-records/` reach the bundle two ways — the
+/// `crash-records.json` inventory (names, sizes, count) and one
+/// section per record — and a record carrying planted secrets is
+/// redacted on the way in, exactly like the journal tails.
+#[tokio::test]
+async fn crash_records_reach_the_bundle_inventoried_and_redacted() {
+    let dir = TempDir::new().expect("tempdir");
+    let state = rig(&dir, Some(TOKEN.to_string()));
+
+    let crash_dir = dir.path().join("crash-records");
+    std::fs::create_dir_all(&crash_dir).expect("crash dir");
+    std::fs::write(
+        crash_dir.join("codetopo-server-1700000000000-4242.txt"),
+        "codetopo crash record v1\nbinary: codetopo-server\nkind: panic\nmessage: boom\n",
+    )
+    .expect("write clean record");
+    // A record whose message carries planted values, as a real
+    // panic message could. The fixtures are the file's own
+    // runtime-assembled constants.
+    std::fs::write(
+        crash_dir.join("codetopo-bridge-1700000001000-4243.txt"),
+        format!(
+            "codetopo crash record v1\nbinary: codetopo-bridge\nkind: panic\nmessage: died holding {FIXTURE_WHSEC} for {FIXTURE_EMAIL}\n"
+        ),
+    )
+    .expect("write planted record");
+
+    let response = send(
+        Arc::clone(&state),
+        "GET",
+        "/diagnostics/bundle",
+        Some(&format!("Bearer {TOKEN}")),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("bundle body");
+
+    let mut decoder = flate2::read::GzDecoder::new(&body[..]);
+    let mut tar_bytes = Vec::new();
+    decoder.read_to_end(&mut tar_bytes).expect("gunzip bundle");
+
+    let mut archive = tar::Archive::new(&tar_bytes[..]);
+    let mut names: Vec<String> = Vec::new();
+    let mut inventory = String::new();
+    let mut all_text = String::new();
+    for entry in archive.entries().expect("tar entries") {
+        let mut entry = entry.expect("tar entry");
+        let path = entry
+            .path()
+            .expect("entry path")
+            .to_string_lossy()
+            .into_owned();
+        let mut contents = String::new();
+        entry.read_to_string(&mut contents).expect("entry contents");
+        if path == "crash-records.json" {
+            inventory.clone_from(&contents);
+        }
+        all_text.push_str(&contents);
+        all_text.push('\n');
+        names.push(path);
+    }
+
+    assert!(
+        names
+            .iter()
+            .any(|n| n == "crash-records/codetopo-server-1700000000000-4242.txt"),
+        "bundle is missing the server record section: {names:?}"
+    );
+    assert!(
+        names
+            .iter()
+            .any(|n| n == "crash-records/codetopo-bridge-1700000001000-4243.txt"),
+        "bundle is missing the bridge record section: {names:?}"
+    );
+    assert!(
+        inventory.contains("\"count\": 2"),
+        "inventory should count both records: {inventory}"
+    );
+    assert!(
+        inventory.contains("codetopo-server-1700000000000-4242.txt"),
+        "inventory should name the records: {inventory}"
+    );
+    assert!(
+        !all_text.contains(FIXTURE_WHSEC),
+        "bundle leaked the planted webhook secret from a crash record"
+    );
+    assert!(
+        !all_text.contains(FIXTURE_EMAIL),
+        "bundle leaked the planted email from a crash record"
+    );
+    assert!(
+        all_text.contains("<secret-redacted>"),
+        "the planted record should arrive redacted"
+    );
+}

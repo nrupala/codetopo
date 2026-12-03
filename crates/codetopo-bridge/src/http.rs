@@ -604,10 +604,15 @@ fn diagnostics_page_html(
          entitlements, deliveries, claim tokens, pending claims, \
          processed events, and the sizes of the database files. No \
          row content, no key ids, no buyer addresses.</li>\
-         <li><strong>crash-records.json</strong> — a scan of the \
-         crash-records directory. The binaries do not yet write crash \
-         records (census C-3, proposed 2026-12-19), so today this \
-         section states that plainly.</li>\
+         <li><strong>crash-records.json</strong> — the inventory of \
+         crash records the server and bridge binaries write on panic \
+         or fatal exit (census C-3): binary, version, kind, \
+         timestamp, pid, thread and uptime, plus the panic message, \
+         location and a bounded backtrace summary — panic text \
+         redacted and capped before it touches disk. The newest 10 \
+         per binary are kept; each record is also included in the \
+         bundle as its own section, redacted. Until the first crash \
+         writes one, this section reports that none exist yet.</li>\
          <li><strong>journal-server.log</strong> and \
          <strong>journal-bridge.log</strong> — the last 200 \
          journal lines per unit, with emails, Stripe ids, and secret \

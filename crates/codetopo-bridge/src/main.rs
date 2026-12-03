@@ -37,6 +37,15 @@ fn main() {
         .build()
         .expect("tokio runtime");
     if let Err(err) = runtime.block_on(run()) {
+        // Crash capture (census C-3): a fatal run leaves its own
+        // failure record before the process goes. Best-effort — the
+        // writer sanitises the message and swallows its own errors.
+        codetopo_server::crash::record_fatal(
+            "codetopo-bridge",
+            env!("CARGO_PKG_VERSION"),
+            &codetopo_server::crash::data_dir_from_env(),
+            &err.to_string(),
+        );
         eprintln!("codetopo-bridge: {err}");
         std::process::exit(1);
     }
@@ -44,6 +53,13 @@ fn main() {
 
 async fn run() -> Result<(), BridgeError> {
     let config = BridgeConfig::from_env()?;
+    // Crash capture (census C-3): from here on, a panic in this
+    // process writes its own failure record under the data dir.
+    codetopo_server::crash::install(
+        "codetopo-bridge",
+        env!("CARGO_PKG_VERSION"),
+        config.data_dir.clone(),
+    );
     tokio::fs::create_dir_all(&config.data_dir).await.map_err(|err| {
         BridgeError::Config(format!(
             "cannot create data dir {}: {err}",
