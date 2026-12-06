@@ -200,10 +200,10 @@ curl -H "Authorization: Bearer $KEY" \
   "localhost:8080/v1/graphs/<uuid>/descendants?node=<node-id>&expand=true"
 ```
 
-Twenty-one endpoints under `/v1`, one index operation plus twenty
-read-only queries: `POST /v1/index`, `GET /v1/graphs/{id}/{descendants, ancestors,
+Twenty-two endpoints under `/v1`, one index operation, nineteen
+read-only graph queries, one graph ask, and the schema: `POST /v1/index`, `GET /v1/graphs/{id}/{descendants, ancestors,
 blast-radius, path, stats, verify, snapshot, neighborhood, symbol,
-search, diagnostics, rank, diagnose-hotspot, diff, metrics, history, communities, topo-sort, render}`, `GET /v1/schema`. Full contract in
+search, diagnostics, rank, diagnose-hotspot, diff, metrics, history, communities, topo-sort, render}`, `POST /v1/graphs/{id}/ask`, `GET /v1/schema`. Full contract in
 [`schemas/openapi.yaml`](schemas/openapi.yaml) (OpenAPI 3.1.0), env knobs
 (`CODETOPO_BIND`, `CODETOPO_DATA_DIR`, `CODETOPO_KEYS_FILE`,
 `CODETOPO_METERING_LOG`) documented in [`schemas/README.md`](schemas/README.md).

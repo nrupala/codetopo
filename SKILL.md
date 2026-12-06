@@ -99,11 +99,15 @@ text, in two storeys — treat the storeys differently:
 
 *Agentic Packaging Standard conformance (2026-11-16): explicit
 uncertainty — met (diagnostics are first-class output; see README
-"What the graph does not claim"); composite task tools — open (the 20
-tools are atomic; task-level composites are future build work);
+"What the graph does not claim"); composite task tools — met in part
+(`codetopo_diagnose_hotspot` ships as a composite over the atomics;
+the other twenty-one of the twenty-two tools are atomic, and further
+task-level composites are future build work);
 agent onboarding — met by this file (+ `GEMINI.md`, `llms-install.md`);
 zero-compile install — met for `codetopo-mcp`/`codetopo-acp` prebuilt
 release binaries (CLI/server install via crates.io); measured traces —
 met in part (`docs/scale-gate.md` measured record; a public
-tool-call/token comparison trace is still open); terminal-story docs —
+tool-call/token comparison trace in `docs/agent-economics-trace.md`
+(2026-11-18) and its re-run `docs/agent-economics-trace-rerun.md`
+(2026-12-02)); terminal-story docs —
 met (README example session shows real fixture output).*
