@@ -37,6 +37,19 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
 
 ## [Unreleased]
 
+- **Documentation correspondence pass.** The prose catalogues were
+  re-diffed against the code in both directions and corrected:
+  `schemas/README.md` now lists all 24 HTTP routes (it listed 12),
+  all fifteen error codes (it said nine), all 22 MCP tools (it said
+  fifteen) with the corrected twin table — `codetopo_diagnostics_bundle`
+  is the one tool with no HTTP twin, local-only by design — the
+  `CODETOPO_INDEX_TTL_SECS` server variable, a bridge configuration
+  table (the bridge's env surface was documented nowhere), and the
+  F-8 response-header set. `LAUNCHGUIDE.md` and
+  `gemini-extension.json` now state 22 tools and version 0.10.0;
+  the README's HTTP enumeration names the graph `ask` endpoint
+  (22 endpoints under `/v1`); SKILL.md's conformance footer states
+  the shipped composite and the published economics traces.
 - **The `symbol` dossier is bounded on every surface.** HTTP,
   the C FFI, and napi now answer `symbol` with the same counted
   envelope the CLI and MCP surfaces gained in cycle 4 — one shared

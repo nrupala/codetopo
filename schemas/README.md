@@ -21,11 +21,14 @@ servers. They are not hand-written prose pretending to be a contract.
 
 ## `openapi.yaml`
 
-Describes `POST /v1/index`, ten reads under `/v1/graphs/{id}/…`, and
-`GET /v1/schema`, all behind bearer auth, all read-only except the
-index call. (Prose counts corrected 2026-10-10: this README lagged the
-contracts it describes — the machine-checked files were gated by the
-contracts workstream, the prose was not.)
+Describes the server's full HTTP surface: `POST /v1/index`, twenty
+operations under `/v1/graphs/{id}/…` (nineteen reads and the `POST`
+ask), and `GET /v1/schema` — all behind bearer auth, all read-only
+except the index call and the ask — plus the two public routes,
+`GET /` and `GET /ask`, served without a key. (Prose counts corrected
+2026-10-10 and again 2026-12-06: this README lagged the contracts it
+describes — the machine-checked files were gated by the contracts
+workstream, the prose was not.)
 
 ### Endpoints
 
@@ -42,7 +45,19 @@ contracts workstream, the prose was not.)
 | `GET` | `/v1/graphs/{id}/neighborhood` | The subgraph around a node, both directions. |
 | `GET` | `/v1/graphs/{id}/symbol` | One node in full. |
 | `GET` | `/v1/graphs/{id}/search` | Find symbols by name. |
+| `GET` | `/v1/graphs/{id}/diagnostics` | The diagnostics recorded when the index was built. |
+| `GET` | `/v1/graphs/{id}/rank` | The top symbols by a measurement. |
+| `GET` | `/v1/graphs/{id}/diagnose-hotspot` | A composite hotspot diagnosis over the atomic queries. |
+| `GET` | `/v1/graphs/{id}/diff` | The change-impact diff against another index. |
+| `GET` | `/v1/graphs/{id}/metrics` | Coupling and cohesion measurements for every type and package. |
+| `GET` | `/v1/graphs/{id}/communities` | Community measurements (the Leiden partition of the dependency graph). |
+| `GET` | `/v1/graphs/{id}/topo-sort` | Topological order of the dependency graph (safe change order). |
+| `GET` | `/v1/graphs/{id}/render` | The graph's layout specification, or its SVG drawing. |
+| `GET` | `/v1/graphs/{id}/history` | Change-history measurements (hotspots, change coupling). |
+| `POST` | `/v1/graphs/{id}/ask` | Ask your index a plain-words question. |
 | `GET` | `/v1/schema` | The schema this server speaks. |
+| `GET` | `/` | The service root document. Served without a key. |
+| `GET` | `/ask` | The ask-your-index page — the keyed human ask surface. Served without a key. |
 
 ### Authentication
 
@@ -70,19 +85,25 @@ Flat, and the status lives only in the HTTP status line:
 ```
 
 `error` is a stable code. `message` is prose for a human and may change
-without notice. The nine codes:
+without notice. The fifteen codes:
 
 | Code | Status | Meaning |
 |---|---|---|
 | `invalid_body` | 400 | Body is not valid JSON for this endpoint. |
 | `invalid_repo_path` | 400 | `repo_path` does not name a readable directory. |
+| `invalid_repo_url` | 400 | `repo_url` is unparseable, not a public HTTPS URL, or its clone failed. |
 | `missing_param` | 400 | Parameter absent, or empty after trimming. |
 | `invalid_param` | 400 | Parameter present but unparseable or out of range. |
 | `unauthenticated` | 401 | Credential missing, malformed, or wrong. |
 | `unknown_index` | 404 | No index with that id. |
 | `unknown_node` | 404 | The query endpoint's node is not in the graph. |
 | `no_path` | 404 | No path connects the two nodes. |
+| `index_quota_exceeded` | 429 | The key already holds its plan's active-index limit. |
+| `query_quota_exceeded` | 429 | The key has used its plan's monthly query allowance (the UTC calendar month). |
+| `file_quota_exceeded` | 429 | The tree holds more files than the plan's per-index cap. |
+| `index_concurrency_exceeded` | 429 | The key already runs its plan's allowance of concurrent index operations. |
 | `internal` | 500 | Unexpected server-side failure. |
+| `request_timeout` | 504 | The query did not finish within the plan's per-request limit. |
 
 ### Response shape
 
@@ -102,6 +123,26 @@ Every list is deterministically ordered — adjacency is sorted by
 `(neighbor id, edge-kind rank)` at build time — so traversals are
 reproducible across runs and machines.
 
+### Response headers
+
+Every response the server emits — public pages, API answers, auth
+refusals, handler errors, and the framework's 404 — carries five
+headers:
+
+* `Content-Security-Policy`: `default-src 'none'`; `script-src` and
+  `style-src` admit the ask page's one inline script and one inline
+  style by `'sha256-…'` hashes computed from the served page bytes at
+  runtime, falling back to `'none'` if the blocks cannot be hashed;
+  `connect-src 'self'`; `img-src 'none'`; `font-src 'none'`;
+  `base-uri 'none'`; `form-action 'none'`; `frame-ancestors 'none'`
+  — never `'unsafe-inline'`.
+* `X-Frame-Options`: `DENY`.
+* `X-Content-Type-Options`: `nosniff`.
+* `Referrer-Policy`: `strict-origin-when-cross-origin`.
+* `Strict-Transport-Security`: `max-age=31536000; includeSubDomains`,
+  emitted unconditionally; a browser honours it only over a secure
+  transport.
+
 ### Server configuration
 
 | Variable | Default | Effect |
@@ -111,10 +152,35 @@ reproducible across runs and machines.
 | `CODETOPO_KEYS_FILE` | `./api_keys` | Bearer credentials. |
 | `CODETOPO_METERING_LOG` | `./metering.log` | Accepted-request log. |
 | `CODETOPO_DENY_OWNERLESS_INDEXES` | unset | `1`/`true`: ownerless (legacy) indexes refused to every key. `0`/`false`: allowed to every key. Any other value is a startup error. When unset, ownerless indexes are refused once the key store holds more than one active key, and readable while it holds one. |
+| `CODETOPO_INDEX_TTL_SECS` | unset | Index lifetime in seconds: an index and its ingested tree are deleted once older than this. Unset, indexes do not expire. A value that is not a non-negative integer is a startup error. |
 
 An empty value is treated as unset. The default bind is loopback because the
 API holds a full source-code index and is meant to sit behind an SSH tunnel
 or a mesh peer, not to listen on a public interface.
+
+### Bridge configuration
+
+The bridge (`codetopo-bridge`) is the separate binary carrying the
+billing webhook, the claim page, and the hosted diagnostics surface
+(`GET /diagnostics`, `GET /diagnostics/bundle`). It reads the server's
+`CODETOPO_DATA_DIR` and its siblings through the shared server
+configuration, so both binaries name the same key store. Its own
+variables:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `CODETOPO_BRIDGE_BIND` | `127.0.0.1:8788` | Listen address. Loopback by default. |
+| `CODETOPO_STRIPE_WEBHOOK_SECRET` | (required) | Stripe webhook endpoint signing secret; verifies webhook signatures. No default: the bridge refuses to start without it. |
+| `CODETOPO_STRIPE_PRICE_ID` | (required) | The Stripe price id that maps to the hosted plan. No default. |
+| `CODETOPO_STRIPE_PRICE_ID_GUARDRAILS` | unset | The Stripe price id for the Guardrails tier. Unset, that tier is not sold. Must differ from `CODETOPO_STRIPE_PRICE_ID` when set. |
+| `CODETOPO_CLAIM_KEY` | (required) | AES-256 key sealing unclaimed key deliveries, as 64 hex characters (32 bytes). Environment only; never logged. |
+| `CODETOPO_PLAN` | `hosted` | Plan recorded on keys the bridge issues. |
+| `CODETOPO_OPERATOR_TOKEN` | unset | Gates the `/diagnostics` routes as a Bearer token. Unset or empty, both routes answer `404`. |
+| `CODETOPO_SMTP_HOST` | unset | Switch for key-delivery email: unset or empty, email is off and the rest of the family is ignored. |
+| `CODETOPO_SMTP_PORT` | `587` | SMTP submission port. |
+| `CODETOPO_SMTP_TLS` | `starttls` | One of `starttls`, `tls`, or `none`; anything else is a startup error. Credentials with `none` are refused for any host but loopback. |
+| `CODETOPO_SMTP_USERNAME` / `CODETOPO_SMTP_PASSWORD` | unset | Submission authentication: both or neither — setting exactly one is a startup error. The password is never logged. |
+| `CODETOPO_SMTP_FROM` | `codetopo@aimlds.org` | From-address for key-delivery email. |
 
 ### Conventions, and where the spec departs from the design doc
 
@@ -128,14 +194,19 @@ returned when `expand=true`). CLI parity was used as the tie-breaker.
 ## `mcp-tools.json`
 
 The verbatim `result.tools` payload of a JSON-RPC `tools/list` call against
-`codetopo-mcp` over stdio. Fifteen tools:
+`codetopo-mcp` over stdio. Twenty-two tools:
 
 `codetopo_index`, `codetopo_descendants`, `codetopo_ancestors`,
 `codetopo_blast_radius`, `codetopo_path`, `codetopo_stats`,
 `codetopo_verify`, `codetopo_snapshot`, `codetopo_diagnostics`,
 `codetopo_rank`, `codetopo_diff`, `codetopo_neighborhood`,
 `codetopo_get_symbol`, `codetopo_search_symbols`,
-`codetopo_describe_schema`
+`codetopo_describe_schema`, `codetopo_metrics`, `codetopo_history`,
+`codetopo_communities`, `codetopo_topo_sort`, `codetopo_render`,
+`codetopo_diagnose_hotspot`, `codetopo_diagnostics_bundle`
+
+Of these, `codetopo_diagnose_hotspot` is the one composite; the other
+twenty-one are atomic.
 
 Regenerate with:
 
@@ -148,7 +219,7 @@ printf '%s\n' \
 
 ### How the two surfaces line up
 
-Every MCP tool has an HTTP twin:
+Nearly every MCP tool has an HTTP twin:
 
 | MCP tool | HTTP equivalent |
 |---|---|
@@ -167,6 +238,18 @@ Every MCP tool has an HTTP twin:
 | `codetopo_get_symbol` | `GET /v1/graphs/{id}/symbol` |
 | `codetopo_search_symbols` | `GET /v1/graphs/{id}/search` |
 | `codetopo_describe_schema` | `GET /v1/schema` |
+| `codetopo_metrics` | `GET /v1/graphs/{id}/metrics` |
+| `codetopo_history` | `GET /v1/graphs/{id}/history` |
+| `codetopo_communities` | `GET /v1/graphs/{id}/communities` |
+| `codetopo_topo_sort` | `GET /v1/graphs/{id}/topo-sort` |
+| `codetopo_render` | `GET /v1/graphs/{id}/render` |
+| `codetopo_diagnose_hotspot` | `GET /v1/graphs/{id}/diagnose-hotspot` |
+
+`codetopo_diagnostics_bundle` is the one tool with no HTTP twin: it is
+local-only by design — the bundle is written into the local diagnostics
+directory, to be sent by the user's own mail app. The hosted bridge's
+`GET /diagnostics/bundle` is a different surface (the bridge's own
+bundle, gated by the operator token), not this tool's twin.
 
 The one asymmetry that remains runs in a single direction: the MCP surface is
 not wrapped by auth because a stdio server is reached by spawning the process,
