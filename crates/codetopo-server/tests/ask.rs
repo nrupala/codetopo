@@ -31,6 +31,8 @@ use codetopo_server::tenancy::Tenancy;
 
 const KEY_ID: &str = "integration-agent";
 const SECRET: &str = "fixture-secret-value";
+const OTHER_KEY_ID: &str = "other-agent";
+const OTHER_SECRET: &str = "other-secret-value";
 
 fn fixture_repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixture-repo")
@@ -44,6 +46,19 @@ struct Harness {
 
 impl Harness {
     fn new() -> Self {
+        Self::build(&format!("{KEY_ID}:{SECRET}\n"))
+    }
+
+    /// A harness whose key store holds a second valid key, so a
+    /// test can act as a tenant who owns nothing. Kept separate
+    /// from `new`: the ownerless-readable rule counts active
+    /// keys, so a second key must never leak into the other
+    /// tests' harnesses.
+    fn new_two_keys() -> Self {
+        Self::build(&format!("{KEY_ID}:{SECRET}\n{OTHER_KEY_ID}:{OTHER_SECRET}\n"))
+    }
+
+    fn build(keys_content: &str) -> Self {
         let dir = tempfile::tempdir().expect("temp dir");
         let config = Config {
             data_dir: dir.path().join("data"),
@@ -54,7 +69,7 @@ impl Harness {
             deny_ownerless_indexes: None,
         };
         std::fs::create_dir_all(&config.data_dir).expect("data dir");
-        let keys = Arc::new(KeyStore::parse(&format!("{KEY_ID}:{SECRET}\n")));
+        let keys = Arc::new(KeyStore::parse(keys_content));
         let tenancy = Arc::new(Tenancy::open(&config.tenancy_db_path()).expect("tenancy store"));
         let metering = Arc::new(Metering::new(&config.metering_log));
         Harness { router: app(Arc::new(config.clone()), keys, metering, tenancy), config, _dir: dir }
@@ -90,6 +105,23 @@ impl Harness {
         Some(format!("Bearer {KEY_ID}:{SECRET}"))
     }
 
+    fn other_keyed() -> Option<String> {
+        Some(format!("Bearer {OTHER_KEY_ID}:{OTHER_SECRET}"))
+    }
+
+    /// POST a raw (possibly malformed) body to the ask route.
+    async fn ask_raw(&self, index_id: &str, raw: &str, authorization: Option<String>) -> (StatusCode, Value) {
+        let mut builder = Request::builder().method(Method::POST).uri(format!("/v1/graphs/{index_id}/ask"));
+        if let Some(value) = &authorization {
+            builder = builder.header(AUTHORIZATION, value.as_str());
+        }
+        builder = builder.header("content-type", "application/json");
+        let response = self.router.clone().oneshot(builder.body(Body::from(raw.to_string())).expect("build request")).await.expect("router response");
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.expect("response body");
+        (status, serde_json::from_str(&String::from_utf8_lossy(&bytes)).unwrap_or(Value::Null))
+    }
+
     async fn index_fixture(&self) -> String {
         let repo = fixture_repo().to_string_lossy().to_string();
         let (status, _, body) = self
@@ -99,6 +131,25 @@ impl Harness {
         let report: Value = serde_json::from_str(&body).expect("index report json");
         report["index_id"].as_str().expect("index_id").to_string()
     }
+}
+
+// Tenancy precedes parsing (CodeQL #84, cycle 9): a valid key
+// that does not own the index, carrying a malformed body, is
+// answered 404 `unknown_index` — the tenancy refusal — and not
+// 400 `invalid_body`, which would prove the body was parsed
+// for a caller with no right to this index (and would confirm
+// the index exists). The same malformed body from the owning
+// key answers 400, proving the parse still runs after tenancy.
+#[tokio::test]
+async fn ask_tenancy_fires_before_body_parse() {
+    let harness = Harness::new_two_keys();
+    let index_id = harness.index_fixture().await;
+    let (status, body) = harness.ask_raw(&index_id, "{not json", Harness::other_keyed()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "cross-tenant malformed ask: {body}");
+    assert_eq!(body["error"], json!("unknown_index"), "tenancy refusal, not a parse refusal: {body}");
+    let (status, body) = harness.ask_raw(&index_id, "{not json", Harness::keyed()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "owner malformed ask: {body}");
+    assert_eq!(body["error"], json!("invalid_body"), "owner reaches the parse: {body}");
 }
 
 // (2, page half) The page is served without a key — it must be, so a
