@@ -1,0 +1,1431 @@
+{
+ "schema_version": "2.0",
+ "profile_id": "sanskrit",
+ "profile_version": "1.0.0",
+ "graph_class": "truths",
+ "provenance_summary": {
+  "extracted_truth": 70
+ },
+ "nodes": [
+  {
+   "id": "fixture",
+   "kind": "document",
+   "label": "fixture",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 1
+   },
+   "tier": "core",
+   "defines": [],
+   "refs": [],
+   "attrs": {}
+  },
+  {
+   "id": "fixture:s1",
+   "kind": "sentence",
+   "label": "S1",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 1
+   },
+   "tier": "core",
+   "defines": [],
+   "refs": [],
+   "attrs": {}
+  },
+  {
+   "id": "fixture:s1:t1",
+   "kind": "predicate",
+   "label": "अस्ति",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 1
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अस्ति",
+    "stem": "as",
+    "cls": "FINVERB",
+    "vacana": "sg",
+    "person": 3,
+    "voice": "active",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s1:t2",
+   "kind": "qualifier",
+   "label": "दाक्षिणात्ये",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 1
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "दाक्षिणात्ये",
+    "stem": "dAkziRAtya",
+    "cls": "ADJ",
+    "vibhakti": 7,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "fixture:s1:t3",
+   "kind": "substantive",
+   "label": "जनपदे",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 1
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "जनपदे",
+    "stem": "janapada",
+    "cls": "NOUN",
+    "vibhakti": 7,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "fixture:s1:t4",
+   "kind": "substantive",
+   "label": "महिलारोप्यम्",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 1
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "महिलारोप्यम्",
+    "stem": "mahilAropya",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "n",
+    "proper": true,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "fixture:s1:t5",
+   "kind": "indeclinable",
+   "label": "नाम",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 1
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "नाम",
+    "stem": "nAma",
+    "cls": "AVYAYA",
+    "subtype": "nama-marker",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s1:t6",
+   "kind": "substantive",
+   "label": "नगरम्",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 1
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "नगरम्",
+    "stem": "nagara",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "n",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "fixture:s2",
+   "kind": "sentence",
+   "label": "S2",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 2
+   },
+   "tier": "core",
+   "defines": [],
+   "refs": [],
+   "attrs": {}
+  },
+  {
+   "id": "fixture:s2:t1",
+   "kind": "indeclinable",
+   "label": "तत्र",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "तत्र",
+    "stem": "tatra",
+    "cls": "AVYAYA",
+    "subtype": "locative-adverb",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s2:t2",
+   "kind": "qualifier",
+   "label": "सकलार्थिसार्थकल्पद्रुमः",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "सकलार्थिसार्थकल्पद्रुमः",
+    "stem": "sakalArTisArTakalpadruma",
+    "cls": "ADJ",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "fixture:s2:t3",
+   "kind": "qualifier",
+   "label": "प्रवरमुकुटमणिमरीचिमञ्जरीचर्चितचरणयुगलः",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "प्रवरमुकुटमणिमरीचिमञ्जरीचर्चितचरणयुगलः",
+    "stem": "pravaramukuwamaRimarIcimaYjarIcarcitacaraRayugala",
+    "cls": "ADJ",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "fixture:s2:t4",
+   "kind": "qualifier",
+   "label": "सकलकला",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "सकलकला",
+    "stem": "sakalakala",
+    "cls": "ADJ",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "fixture:s2:t5",
+   "kind": "substantive",
+   "label": "अपा",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अपा",
+    "stem": "ap",
+    "cls": "NOUN",
+    "vibhakti": 3,
+    "vacana": "sg",
+    "linga": "n",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s2:t6",
+   "kind": "substantive",
+   "label": "रङ्गतः",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "रङ्गतः",
+    "stem": "raNg",
+    "cls": "NOUN",
+    "vibhakti": 5,
+    "vacana": "sg",
+    "linga": "m",
+    "krt": "Satf~",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s2:t7",
+   "kind": "substantive",
+   "label": "अमरशक्तिः",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अमरशक्तिः",
+    "stem": "amaraSakti",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": true,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "fixture:s2:t8",
+   "kind": "indeclinable",
+   "label": "नाम",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "नाम",
+    "stem": "nAma",
+    "cls": "AVYAYA",
+    "subtype": "nama-marker",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s2:t9",
+   "kind": "substantive",
+   "label": "राजा",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "राजा",
+    "stem": "rAjan",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s2:t10",
+   "kind": "predicate",
+   "label": "बभूव",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "बभूव",
+    "stem": "BU",
+    "cls": "FINVERB",
+    "vacana": "sg",
+    "person": 3,
+    "voice": "active",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s3",
+   "kind": "sentence",
+   "label": "S3",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 3
+   },
+   "tier": "core",
+   "defines": [],
+   "refs": [],
+   "attrs": {}
+  },
+  {
+   "id": "fixture:s3:t1",
+   "kind": "substantive",
+   "label": "तस्य",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "तस्य",
+    "stem": "tad",
+    "cls": "PRON",
+    "vibhakti": 6,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s3:t2",
+   "kind": "qualifier",
+   "label": "त्रयः",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "त्रयः",
+    "stem": "tri",
+    "cls": "NUM",
+    "vibhakti": 1,
+    "vacana": "pl",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s3:t3",
+   "kind": "substantive",
+   "label": "पुत्राः",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "पुत्राः",
+    "stem": "putra",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "pl",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s3:t4",
+   "kind": "qualifier",
+   "label": "परमदुर्मेधसः",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "परमदुर्मेधसः",
+    "stem": "paramadurmeDas",
+    "cls": "ADJ",
+    "vibhakti": 1,
+    "vacana": "pl",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "fixture:s3:t5",
+   "kind": "substantive",
+   "label": "वहुशक्तिः",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "वहुशक्तिः",
+    "stem": "vahuSakti",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": true,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s3:t6",
+   "kind": "substantive",
+   "label": "उग्रशक्तिः",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "उग्रशक्तिः",
+    "stem": "ugraSakti",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": true,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "fixture:s3:t7",
+   "kind": "substantive",
+   "label": "अनन्तशक्तिः",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अनन्तशक्तिः",
+    "stem": "anantaSakti",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": true,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "fixture:s3:t8",
+   "kind": "indeclinable",
+   "label": "च",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "च",
+    "stem": "ca",
+    "cls": "AVYAYA",
+    "subtype": "coordinator",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s3:t9",
+   "kind": "indeclinable",
+   "label": "इति",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "इति",
+    "stem": "iti",
+    "cls": "AVYAYA",
+    "subtype": "iti",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s3:t10",
+   "kind": "substantive",
+   "label": "नामानः",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "नामानः",
+    "stem": "nAman",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "pl",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": true,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s3:t11",
+   "kind": "predicate",
+   "label": "बभूवुः",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "बभूवुः",
+    "stem": "BU",
+    "cls": "FINVERB",
+    "vacana": "pl",
+    "person": 3,
+    "voice": "active",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s4",
+   "kind": "sentence",
+   "label": "S4",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 4
+   },
+   "tier": "core",
+   "defines": [],
+   "refs": [],
+   "attrs": {}
+  },
+  {
+   "id": "fixture:s4:t1",
+   "kind": "indeclinable",
+   "label": "अथ",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अथ",
+    "stem": "aTa",
+    "cls": "AVYAYA",
+    "subtype": "discourse",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s4:t2",
+   "kind": "substantive",
+   "label": "राजा",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "राजा",
+    "stem": "rAjan",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s4:t3",
+   "kind": "substantive",
+   "label": "तान्",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "तान्",
+    "stem": "tad",
+    "cls": "PRON",
+    "vibhakti": 2,
+    "vacana": "pl",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s4:t4",
+   "kind": "qualifier",
+   "label": "शास्त्रविमुखान्",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "शास्त्रविमुखान्",
+    "stem": "SAstravimuKa",
+    "cls": "ADJ",
+    "vibhakti": 2,
+    "vacana": "pl",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "fixture:s4:t5",
+   "kind": "absolutive",
+   "label": "आलोक्य",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "आलोक्य",
+    "stem": "Alok",
+    "cls": "ABSOL",
+    "krt": "ktvA",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s4:t6",
+   "kind": "substantive",
+   "label": "सचिवान्",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "सचिवान्",
+    "stem": "saciva",
+    "cls": "NOUN",
+    "vibhakti": 2,
+    "vacana": "pl",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s4:t7",
+   "kind": "absolutive",
+   "label": "आहूय",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "आहूय",
+    "stem": "Ahve",
+    "cls": "ABSOL",
+    "krt": "ktvA",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "fixture:s4:t8",
+   "kind": "predicate",
+   "label": "प्रोवाच",
+   "loc": {
+    "file": "fixture-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "प्रोवाच",
+    "stem": "prabrU",
+    "cls": "FINVERB",
+    "vacana": "sg",
+    "person": 3,
+    "voice": "active",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  }
+ ],
+ "edges": [
+  {
+   "from": "fixture",
+   "to": "fixture:s1",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture",
+   "to": "fixture:s2",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture",
+   "to": "fixture:s3",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture",
+   "to": "fixture:s4",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s1",
+   "to": "fixture:s1:t1",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s1",
+   "to": "fixture:s1:t2",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s1",
+   "to": "fixture:s1:t3",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s1",
+   "to": "fixture:s1:t4",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s1",
+   "to": "fixture:s1:t5",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s1",
+   "to": "fixture:s1:t6",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s1:t2",
+   "to": "fixture:s1:t3",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "AGREEMENT-unique"
+   }
+  },
+  {
+   "from": "fixture:s1:t3",
+   "to": "fixture:s1:t1",
+   "kind": "adhikaraṇa",
+   "attrs": {
+    "rule": "CASE7-mapping"
+   }
+  },
+  {
+   "from": "fixture:s1:t4",
+   "to": "fixture:s1:t6",
+   "kind": "name-apposition",
+   "attrs": {
+    "rule": "CASE1-elimination"
+   }
+  },
+  {
+   "from": "fixture:s1:t5",
+   "to": "fixture:s1:t4",
+   "kind": "name-marker",
+   "attrs": {
+    "rule": "LEX-nama"
+   }
+  },
+  {
+   "from": "fixture:s1:t6",
+   "to": "fixture:s1:t1",
+   "kind": "kartā",
+   "attrs": {
+    "rule": "CASE1+verb-agreement"
+   }
+  },
+  {
+   "from": "fixture:s2",
+   "to": "fixture:s2:t1",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s2",
+   "to": "fixture:s2:t10",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s2",
+   "to": "fixture:s2:t2",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s2",
+   "to": "fixture:s2:t3",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s2",
+   "to": "fixture:s2:t4",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s2",
+   "to": "fixture:s2:t5",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s2",
+   "to": "fixture:s2:t6",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s2",
+   "to": "fixture:s2:t7",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s2",
+   "to": "fixture:s2:t8",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s2",
+   "to": "fixture:s2:t9",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s2:t1",
+   "to": "fixture:s2:t10",
+   "kind": "adhikaraṇa",
+   "attrs": {
+    "rule": "LEX-locadv"
+   }
+  },
+  {
+   "from": "fixture:s2:t2",
+   "to": "fixture:s2:t9",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "AGREEMENT-unique"
+   }
+  },
+  {
+   "from": "fixture:s2:t3",
+   "to": "fixture:s2:t9",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "AGREEMENT-unique"
+   }
+  },
+  {
+   "from": "fixture:s2:t4",
+   "to": "fixture:s2:t9",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "AGREEMENT-unique"
+   }
+  },
+  {
+   "from": "fixture:s2:t5",
+   "to": "fixture:s2:t10",
+   "kind": "karaṇa",
+   "attrs": {
+    "rule": "CASE3-mapping"
+   }
+  },
+  {
+   "from": "fixture:s2:t6",
+   "to": "fixture:s2:t10",
+   "kind": "apādāna",
+   "attrs": {
+    "rule": "CASE5-mapping"
+   }
+  },
+  {
+   "from": "fixture:s2:t7",
+   "to": "fixture:s2:t9",
+   "kind": "name-apposition",
+   "attrs": {
+    "rule": "CASE1-elimination"
+   }
+  },
+  {
+   "from": "fixture:s2:t8",
+   "to": "fixture:s2:t7",
+   "kind": "name-marker",
+   "attrs": {
+    "rule": "LEX-nama"
+   }
+  },
+  {
+   "from": "fixture:s2:t9",
+   "to": "fixture:s2:t10",
+   "kind": "kartā",
+   "attrs": {
+    "rule": "CASE1+verb-agreement"
+   }
+  },
+  {
+   "from": "fixture:s3",
+   "to": "fixture:s3:t1",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s3",
+   "to": "fixture:s3:t10",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s3",
+   "to": "fixture:s3:t11",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s3",
+   "to": "fixture:s3:t2",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s3",
+   "to": "fixture:s3:t3",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s3",
+   "to": "fixture:s3:t4",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s3",
+   "to": "fixture:s3:t5",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s3",
+   "to": "fixture:s3:t6",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s3",
+   "to": "fixture:s3:t7",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s3",
+   "to": "fixture:s3:t8",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s3",
+   "to": "fixture:s3:t9",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s3:t1",
+   "to": "fixture:s3:t3",
+   "kind": "sambandha",
+   "attrs": {
+    "rule": "POS-gen-next-substantive"
+   }
+  },
+  {
+   "from": "fixture:s3:t10",
+   "to": "fixture:s3:t3",
+   "kind": "name-predicate",
+   "attrs": {
+    "rule": "LEX-naman"
+   }
+  },
+  {
+   "from": "fixture:s3:t2",
+   "to": "fixture:s3:t3",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "POS-adj-nearest"
+   }
+  },
+  {
+   "from": "fixture:s3:t3",
+   "to": "fixture:s3:t11",
+   "kind": "kartā",
+   "attrs": {
+    "rule": "CASE1+verb-agreement"
+   }
+  },
+  {
+   "from": "fixture:s3:t4",
+   "to": "fixture:s3:t3",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "POS-adj-nearest"
+   }
+  },
+  {
+   "from": "fixture:s3:t5",
+   "to": "fixture:s3:t3",
+   "kind": "name-apposition",
+   "attrs": {
+    "rule": "CASE1-elimination"
+   }
+  },
+  {
+   "from": "fixture:s3:t6",
+   "to": "fixture:s3:t3",
+   "kind": "name-apposition",
+   "attrs": {
+    "rule": "CASE1-elimination"
+   }
+  },
+  {
+   "from": "fixture:s3:t7",
+   "to": "fixture:s3:t3",
+   "kind": "name-apposition",
+   "attrs": {
+    "rule": "CASE1-elimination"
+   }
+  },
+  {
+   "from": "fixture:s3:t8",
+   "to": "fixture:s3:t7",
+   "kind": "coordinator",
+   "attrs": {
+    "rule": "LEX-ca"
+   }
+  },
+  {
+   "from": "fixture:s3:t9",
+   "to": "fixture:s3:t10",
+   "kind": "enumeration-closer",
+   "attrs": {
+    "rule": "LEX-iti"
+   }
+  },
+  {
+   "from": "fixture:s4",
+   "to": "fixture:s4:t1",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s4",
+   "to": "fixture:s4:t2",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s4",
+   "to": "fixture:s4:t3",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s4",
+   "to": "fixture:s4:t4",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s4",
+   "to": "fixture:s4:t5",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s4",
+   "to": "fixture:s4:t6",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s4",
+   "to": "fixture:s4:t7",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s4",
+   "to": "fixture:s4:t8",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "fixture:s4:t1",
+   "to": "fixture:s4:t8",
+   "kind": "discourse",
+   "attrs": {
+    "rule": "LEX-atha"
+   }
+  },
+  {
+   "from": "fixture:s4:t2",
+   "to": "fixture:s4:t8",
+   "kind": "kartā",
+   "attrs": {
+    "rule": "CASE1+verb-agreement"
+   }
+  },
+  {
+   "from": "fixture:s4:t3",
+   "to": "fixture:s4:t5",
+   "kind": "karma",
+   "attrs": {
+    "rule": "POS-karma-next-predicate"
+   }
+  },
+  {
+   "from": "fixture:s4:t4",
+   "to": "fixture:s4:t3",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "POS-adj-nearest"
+   }
+  },
+  {
+   "from": "fixture:s4:t5",
+   "to": "fixture:s4:t8",
+   "kind": "prior-action",
+   "attrs": {
+    "rule": "FORM-absolutive"
+   }
+  },
+  {
+   "from": "fixture:s4:t6",
+   "to": "fixture:s4:t7",
+   "kind": "karma",
+   "attrs": {
+    "rule": "POS-karma-next-predicate"
+   }
+  },
+  {
+   "from": "fixture:s4:t7",
+   "to": "fixture:s4:t8",
+   "kind": "prior-action",
+   "attrs": {
+    "rule": "FORM-absolutive"
+   }
+  }
+ ],
+ "audit_head": "",
+ "audit_log": [],
+ "diagnostics": []
+}

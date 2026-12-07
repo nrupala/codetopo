@@ -13,6 +13,21 @@ entries — is kept with the project's internal documentation.
 
 ## [Unreleased]
 
+- **The SANSKRIT profile: Sanskrit sentences now graph as an
+  anvaya.** A third embedded domain profile (`sanskrit`) reads a
+  Sanskrit sentence as a dependency graph — who does what to
+  whom, with what, for whom, from what, whose, where — with
+  every relation edge stamped with the rule that produced it
+  (a truths-class graph: rule-extracted relations, no claim
+  edges). Its pinned ingest companion (`tools/sanskrit-ingest`,
+  vidyut 0.4.0) emits one snapshot per reader mode; measured
+  against the profile's two hand-built gold corpora, the
+  POSITIONAL readings recover 29/29 (fixture) and 38/38
+  (held-out) gold relations and the STRICT readings 23/29 and
+  31/38, with 0 structural misses. `docs/sanskrit-profile.md`
+  carries the contract; `docs/sanskrit-accuracy.md` the full
+  accuracy statement, including the STRICT remainder named
+  relation by relation.
 - **Diagnostics: proven-benign multiplicities are no longer counted
   as duplicate definitions.** A symbol defined in more than one
   place is now classified when the two definitions' measured fields
