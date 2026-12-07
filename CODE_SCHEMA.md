@@ -100,7 +100,7 @@ Resolution is syntactic throughout, and happens at graph-build time. In brief:
 - Python relative imports resolve on **module-id segments**, never on file paths: the importing module's package is its module id minus the last segment — except an `__init__.py` module, whose id already is its package. One dot means that package; each further dot ascends one segment; ascending past the root yields `external::unresolved`.
 - An import target resolves, in order: the target verbatim when it is a module; the **longest module prefix** of the target; a **workspace package** named by the target's first segment (hyphen/underscore insensitive; `@scope/name` counts as one name), through the imported bindings to the defining module; otherwise an `external::` stub. An extractor's pre-applied `external::` marker means "unresolved", never a doubled prefix. Path-qualified calls resolve the same way: `crate` substitutes the caller's package root.
 - A dotted call (`obj.method(...)`) whose qualifier names no module gets one further chance before the stub: **receiver evidence** the index already carries — the receiver is a self word and the member exists on the caller's nearest enclosing class; or a parameter whose type annotation names exactly one class in the graph; or the package's own import bindings, then a package-wide unique member. Absent or ambiguous evidence keeps the stub, and the `UnresolvedCall` diagnostic says so.
-- Two limits are named, not hidden: `super()` calls and chained receivers (`a.b.c(...)`) stay unresolved. Defines, reads, and writes do not use the receiver-evidence step.
+- Two limits are named, not hidden: `super()` calls and chained receivers (`a.b.c(...)`) stay unresolved at this step — the chain tier (§3.3) then applies its own guarded attribution to chained targets. Defines, reads, and writes use neither step.
 
 ## 3.2 Decision points (normative enumeration)
 
@@ -138,12 +138,56 @@ and are descended into, like closures in the other languages.
 A branch-free function body counts 0 decision points in every
 language, so its complexity is exactly 1.
 
+## 3.3 The chain tier (guarded attribution for chained call targets)
+
+A call target that still fails §3.1 resolution and whose text is a
+chain — it carries a top-level `.` or a call continuation — gets one
+further, deliberately narrow chance before the stub. The builder
+decomposes the target lexically (string literals and bracket depth
+respected): the **head** is the text before the first top-level `.`
+or `(`, and the **suffix** is the remainder of the chain.
+
+**Attribution** accepts the head only when all of these hold:
+
+- the head is a plausible name — identifier segments joined by `.`
+  or `::`, no macro `!`, no brackets, quotes, or spaces;
+- the head resolves through the §3.1 tiers and lands on a
+  Function, Method, Class, or Interface — never a Variable;
+- a qualified or dotted head's pick **ends with the head's own
+  path** (suffix match): a namesake elsewhere in the graph is not
+  the callee;
+- when the first chain point is a dot, a **bare** head (a single
+  segment) is a receiver, not a callee, and is refused — the first
+  callee of `receiver.method(...)` is a method on a type this
+  engine does not infer. The one receiver whose type is known is
+  the caller's own: the first-call-segment form is accepted for
+  `self.` / `Self.` / `super.` / `this.` receivers only;
+- a bare-name pick among several callable candidates is accepted
+  only on locality evidence (the pick lives in the caller's module
+  or package) or when the head is the exact id — a global pick
+  among several is a guess, and the stub stands instead.
+
+On attribution the `calls` edge goes to the resolved head symbol,
+and the chain suffixes ride on that single edge as the
+`chain_suffixes` attribute (§4): a sorted set per (caller, callee)
+pair, so edge deduplication is unchanged. On refusal the call
+stays unresolved, and its external stub is keyed by the target's
+**normalized shape** — argument lists collapse to `()`, string
+literals outside argument lists collapse to `""`, and the head
+text stays raw, so shape keys cannot merge different heads. The
+`UnresolvedCall` diagnostic always keeps the raw target text;
+the collapse changes node identity, never the diagnostic record.
+
+Both halves are independently switchable behind one flag, the
+`CODETOPO_CHAIN_TIER` environment variable: `on` (the default,
+both), `a` (attribution only), `b` (shape collapse only), `off`.
+
 ## 4. Edge kinds (typed, kind-scoped attributes)
 
 | Edge | From → To | Attributes |
 |---|---|---|
 | `imports` | module → module/external | `bindings[]`, `line` |
-| `calls` | function/method → function/method | `line`, `arg_shapes?` |
+| `calls` | function/method → function/method | `line`, `arg_shapes?`, `chain_suffixes?` |
 | `inherits` | class → class | `bases[]` |
 | `implements` | class → interface | `members[]` |
 | `defines` | any → symbol defined here | `line` |
