@@ -20,7 +20,7 @@ path = "src/main.rs"
 
 [dependencies]
 codetopo-server = { version = "0.11.0", path = "../codetopo-server" }
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 axum = "0.7"
 hmac = "0.12"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls", "hostname"] }
