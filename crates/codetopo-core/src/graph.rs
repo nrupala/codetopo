@@ -84,6 +84,11 @@ pub struct GraphBuilder {
     /// different modules inside one package is a conflict and is
     /// absent here — ambiguity is refused, never ranked.
     pkg_bindings: HashMap<String, HashMap<String, String>>,
+    /// Chain tier switches (cycle 8, enhancement plan item 1):
+    /// (Half A attribution, Half B shape collapse). Read once from
+    /// `CODETOPO_CHAIN_TIER` (`on` · `a` · `b` · `off`) at builder
+    /// construction; each half is independently disableable.
+    chain_tier: (bool, bool),
 }
 
 impl GraphBuilder {
@@ -111,7 +116,16 @@ impl GraphBuilder {
             unresolved_reported: HashSet::new(),
             name_index: HashMap::new(),
             pkg_bindings: HashMap::new(),
+            chain_tier: chain_tier_from_env(),
         }
+    }
+
+    /// Override the chain tier switches (cycle 8) — tests and
+    /// embedders pin the halves here instead of through the
+    /// `CODETOPO_CHAIN_TIER` environment variable.
+    pub fn with_chain_tier(mut self, attribution: bool, collapse: bool) -> Self {
+        self.chain_tier = (attribution, collapse);
+        self
     }
 
     /// Validate one file's symbols, then apply. Returns that file's
@@ -636,19 +650,58 @@ impl GraphBuilder {
         // 2. Calls.
         let mut unresolved: Vec<(String, String, u32)> = Vec::new();
         let mut call_acc: HashMap<(String, String), u32> = HashMap::new();
+        // Chain suffixes per (from, to), accumulated across every
+        // chain-attributed call that lands on the pair — the edge
+        // stays singular (dedupe unchanged), the suffixes ride it.
+        let mut call_suffixes: HashMap<(String, String), std::collections::BTreeSet<String>> =
+            HashMap::new();
         for c in std::mem::take(&mut self.pending_calls) {
+            let mut chain_suffix: Option<String> = None;
             let to_id = match self.resolve(&c.from_id, &c.to_name, true) {
                 Some(id) => id,
                 None => {
-                    let target = c.to_name.clone();
-                    let ext = format!("{}{}", self.profile.boundary.id_namespace, target);
-                    self.ensure_external(&ext, &target);
-                    if self.unresolved_reported.insert(target.clone()) {
-                        unresolved.push((c.from_id.clone(), target, c.line));
+                    // Chain tier (cycle 8): runs ONLY here, after
+                    // every existing tier has failed, so no call that
+                    // resolves today can change its target.
+                    let attributed = if self.chain_tier.0 {
+                        self.try_chain(&c.from_id, &c.to_name)
+                    } else {
+                        None
+                    };
+                    match attributed {
+                        Some((id, suffix)) => {
+                            if !suffix.is_empty() {
+                                chain_suffix = Some(suffix);
+                            }
+                            id
+                        }
+                        None => {
+                            let target = c.to_name.clone();
+                            // Half B: paren-bearing targets key their
+                            // stub by normalized shape; the diagnostic
+                            // keeps the raw target text.
+                            let key = if self.chain_tier.1 && target.contains('(') {
+                                chain_shape(&target)
+                            } else {
+                                target.clone()
+                            };
+                            let ext =
+                                format!("{}{}", self.profile.boundary.id_namespace, key);
+                            self.ensure_external(&ext, &key);
+                            if self.unresolved_reported.insert(target.clone()) {
+                                unresolved.push((c.from_id.clone(), target, c.line));
+                            }
+                            ext
+                        }
                     }
-                    ext
                 }
             };
+            if let Some(suffix) = chain_suffix {
+                call_suffixes
+                    .entry((c.from_id.clone(), to_id.clone()))
+                    .or_default()
+                    .insert(suffix);
+            }
             let acc = call_acc.entry((c.from_id.clone(), to_id)).or_insert(u32::MAX);
             *acc = (*acc).min(c.line);
         }
@@ -659,13 +712,16 @@ impl GraphBuilder {
         let mut call_list: Vec<_> = call_acc.into_iter().collect();
         call_list.sort();
         for ((from, to), line) in call_list {
-            self.push_edge(Edge {
-                from,
-                to,
-                kind: EdgeKind::Calls,
-                line: Some(line),
-                attrs: Default::default(),
-            });
+            let mut attrs = serde_json::Map::new();
+            if let Some(suffixes) = call_suffixes.get(&(from.clone(), to.clone())) {
+                attrs.insert(
+                    "chain_suffixes".to_string(),
+                    serde_json::Value::Array(
+                        suffixes.iter().cloned().map(serde_json::Value::String).collect(),
+                    ),
+                );
+            }
+            self.push_edge(Edge { from, to, kind: EdgeKind::Calls, line: Some(line), attrs });
         }
 
         // 3. defines / reads / writes — same resolution, no stubs, silent
@@ -989,6 +1045,135 @@ impl GraphBuilder {
         None
     }
 
+    /// Chain tier (cycle 8, enhancement plan item 1): attribute a raw
+    /// call-chain target — the extractor records a chain's whole text
+    /// as the callee name, e.g. `load_graph_from_db(&db).expect` — to
+    /// the symbol its head resolves to, carrying the chain suffix as
+    /// an edge attribute instead of minting a one-off stub per text.
+    /// Runs only after [`GraphBuilder::resolve`] has failed, so no
+    /// call that resolves without it can change. Three attempts, in
+    /// order: the head itself (text before the first top-level `.` or
+    /// `(`); one recursion on a dotted head; and the first call
+    /// segment's own name (`self.foo` of `self.foo().bar()`), which
+    /// the existing tiers — the receiver-evidence tier above all —
+    /// judge. Every attempt passes through
+    /// [`GraphBuilder::resolve_chain_head`]'s guards.
+    fn try_chain(&self, from_id: &str, target: &str) -> Option<(String, String)> {
+        let (head, suffix, paren_first) = chain_decompose(target)?;
+        // Receiver rule (cycle-8 hand-check finding): when the first
+        // chain point is a dot, the head is a receiver expression, and
+        // a BARE head (one segment, no path) is a receiver variable in
+        // every observed case — the first callee is the method after
+        // the dot, on a type this engine does not infer. Attributing
+        // the call to a same-named function elsewhere is a
+        // misattribution; the shape-collapsed stub stands instead.
+        // Qualified heads (`Type::assoc`, dotted paths) and any head
+        // whose own call opens first (`foo(...)`) remain attributable.
+        let bare_receiver = !paren_first && !head.contains('.') && !head.contains("::");
+        if !bare_receiver {
+            if let Some(id) = self.resolve_chain_head(from_id, &head) {
+                return Some((id, suffix));
+            }
+            if head.contains('.') {
+                if let Some((head2, suffix2, _)) = chain_decompose(&head) {
+                    if let Some(id) = self.resolve_chain_head(from_id, &head2) {
+                        return Some((id, format!("{suffix2}{suffix}")));
+                    }
+                }
+            }
+        }
+        // First-call-segment attempt, restricted to self-like receivers
+        // (`self.foo(...)`, `Self::foo(...)`, `super::foo(...)`,
+        // `this.foo(...)`): the one receiver whose type the builder
+        // knows — the caller's own enclosing type.
+        let chars: Vec<char> = target.chars().collect();
+        if let Some(open) = first_top_level_open(&chars) {
+            let name_part: String = chars[..open].iter().collect();
+            let self_like = ["self.", "Self.", "super.", "this."]
+                .iter()
+                .any(|p| name_part.starts_with(p))
+                || name_part.contains("::");
+            if name_part.contains('.') && name_part != head && self_like {
+                if let Some(close) = matching_close(&chars, open) {
+                    if let Some(id) = self.resolve_chain_head(from_id, &name_part) {
+                        let rest: String = chars[close + 1..].iter().collect();
+                        return Some((id, rest));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// The chain tier's guarded head resolution. The head must be a
+    /// plausible name (identifier segments joined by `.` or `::`),
+    /// must resolve through the existing tiers, and must land on a
+    /// callable symbol kind — Function, Method, Class, Interface,
+    /// never a Variable (a head like `p` or `obj` naming a variable
+    /// is a receiver, not a callee). Ambiguity refusal: when the
+    /// head's last segment names several callable symbols, the pick
+    /// is accepted only on locality evidence — the resolved symbol
+    /// lives in the caller's own module or package, the same tiers
+    /// plain calls resolve under — or when the head IS the exact id.
+    /// A global lexicographic pick among several is a guess, and the
+    /// stub (shape-collapsed) stands instead.
+    fn resolve_chain_head(&self, from_id: &str, head: &str) -> Option<String> {
+        if !chain_head_valid(head) {
+            return None;
+        }
+        let id = self.resolve(from_id, head, true)?;
+        // Suffix-match rule (cycle-8 hand-check finding): a qualified
+        // or dotted head names a path; a pick whose id does not end
+        // with that path is a namesake, not the callee
+        // (`zip::ZipArchive::new` must not land on a fixture's
+        // `Engine::new`; `tokio::task::spawn_blocking` must not land
+        // on a local `spawn_blocking`).
+        let self_like = ["self.", "self::", "Self.", "Self::", "super.", "super::", "this."]
+            .iter()
+            .any(|p| head.starts_with(p));
+        if !self_like && (head.contains("::") || head.contains('.')) {
+            let path = head.replace('.', "::");
+            if id != path && !id.ends_with(&format!("::{path}")) {
+                return None;
+            }
+        }
+        let kind = self.nodes.get(&id)?.kind;
+        if !matches!(
+            kind,
+            NodeKind::Function | NodeKind::Method | NodeKind::Class | NodeKind::Interface
+        ) {
+            return None;
+        }
+        if id != head {
+            let last = head.rsplit('.').next().unwrap_or(head);
+            let last = last.rsplit("::").next().unwrap_or(last);
+            let empty: Vec<String> = Vec::new();
+            let candidates = self.name_index.get(last).unwrap_or(&empty);
+            let callable = candidates
+                .iter()
+                .filter(|c| {
+                    matches!(
+                        self.nodes[*c].kind,
+                        NodeKind::Function
+                            | NodeKind::Method
+                            | NodeKind::Class
+                            | NodeKind::Interface
+                    )
+                })
+                .count();
+            if callable > 1 {
+                let module = self.symbol_module.get(from_id);
+                let package = module.and_then(|m| self.module_package.get(m));
+                let local = module.is_some_and(|m| id.starts_with(&format!("{m}::")))
+                    || package.is_some_and(|p| id.starts_with(&format!("{p}::")));
+                if !local {
+                    return None;
+                }
+            }
+        }
+        Some(id)
+    }
+
     /// The class a caller's parameter annotation names, when it names
     /// exactly one (R2 of [`GraphBuilder::resolve_dotted_receiver`]).
     /// Parameters split on top-level commas only — defaults and
@@ -1279,6 +1464,245 @@ fn is_call_target_kind(kind: NodeKind) -> bool {
             | NodeKind::Interface
             | NodeKind::Variable
     )
+}
+
+/// The chain tier's on/off switches, from `CODETOPO_CHAIN_TIER`:
+/// `on` (default) both halves · `a` attribution only · `b` collapse
+/// only · `off` neither. Read once per builder construction.
+fn chain_tier_from_env() -> (bool, bool) {
+    match std::env::var("CODETOPO_CHAIN_TIER").as_deref() {
+        Ok("off") => (false, false),
+        Ok("a") => (true, false),
+        Ok("b") => (false, true),
+        _ => (true, true),
+    }
+}
+
+/// A plausible chain head: identifier segments joined by `.` or
+/// `::`, nothing else — no spaces, parens, brackets, quotes, or
+/// operators. `load_graph_from_db`, `a.b`, and `std::fs::read`
+/// qualify; `p` qualifies lexically (the kind guard in
+/// [`GraphBuilder::resolve_chain_head`] is what refuses it when it
+/// names a variable); `foo!`, `a b`, and `x[0]` do not.
+fn chain_head_valid(head: &str) -> bool {
+    if head.is_empty() {
+        return false;
+    }
+    if !head
+        .chars()
+        .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | ':'))
+    {
+        return false;
+    }
+    head.split('.')
+        .flat_map(|part| part.split("::"))
+        .all(|seg| {
+            !seg.is_empty()
+                && seg.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_')
+                && seg.chars().all(|c| c.is_alphanumeric() || c == '_')
+        })
+}
+
+/// If a Rust raw string (`r"..."`, `r#"..."#`, ...) starts at `i`,
+/// return the index just past its closing quote and hashes. Raw
+/// strings have no escapes and may contain `"` — the plain
+/// [`skip_string`] would end one early (Gemini attack, cycle 8).
+fn skip_raw_string(chars: &[char], i: usize) -> Option<usize> {
+    if chars[i] != 'r' {
+        return None;
+    }
+    if i > 0 && (chars[i - 1].is_alphanumeric() || chars[i - 1] == '_') {
+        return None;
+    }
+    let mut j = i + 1;
+    let mut hashes = 0usize;
+    while j < chars.len() && chars[j] == '#' {
+        hashes += 1;
+        j += 1;
+    }
+    if j >= chars.len() || chars[j] != '"' {
+        return None;
+    }
+    let mut k = j + 1;
+    while k < chars.len() {
+        if chars[k] == '"' {
+            let mut m = k + 1;
+            let mut h = 0usize;
+            while m < chars.len() && chars[m] == '#' && h < hashes {
+                h += 1;
+                m += 1;
+            }
+            if h == hashes {
+                return Some(m);
+            }
+        }
+        k += 1;
+    }
+    Some(chars.len())
+}
+
+/// Skip a double-quoted literal starting at `chars[i] == '\"'`:
+/// returns the index just past the closing quote (or the end).
+fn skip_string(chars: &[char], mut i: usize) -> usize {
+    i += 1;
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => i += 2,
+            '"' => return i + 1,
+            _ => i += 1,
+        }
+    }
+    i
+}
+
+/// Index of the first `(` at bracket depth 0 (string literals and
+/// char literals skipped), or `None`.
+fn first_top_level_open(chars: &[char]) -> Option<usize> {
+    let mut depth = 0i32;
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            'r' if skip_raw_string(chars, i).is_some() => {
+                i = skip_raw_string(chars, i).unwrap();
+                continue;
+            }
+            '"' => {
+                i = skip_string(chars, i);
+                continue;
+            }
+            '\'' if i + 2 < chars.len() && chars[i + 2] == '\'' => {
+                i += 3;
+                continue;
+            }
+            '(' if depth == 0 => return Some(i),
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Index of the `)` matching the `(` at `open`, or `None`.
+fn matching_close(chars: &[char], open: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    let mut i = open;
+    while i < chars.len() {
+        match chars[i] {
+            'r' if skip_raw_string(chars, i).is_some() => {
+                i = skip_raw_string(chars, i).unwrap();
+                continue;
+            }
+            '"' => {
+                i = skip_string(chars, i);
+                continue;
+            }
+            '\'' if i + 2 < chars.len() && chars[i + 2] == '\'' => {
+                i += 3;
+                continue;
+            }
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Split a raw call-chain target into (head, suffix): the head is
+/// the text before the first top-level `.` or `(` (for a `(`-first
+/// head, the suffix begins after that call's matching `)`); the
+/// suffix is the remainder, empty for a plain call recorded with
+/// its argument text. `None` when there is no top-level `.` or `(`
+/// or the head is not a plausible name (see
+/// [`chain_head_valid`]).
+fn chain_decompose(target: &str) -> Option<(String, String, bool)> {
+    let chars: Vec<char> = target.chars().collect();
+    let mut depth = 0i32;
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            'r' if skip_raw_string(&chars, i).is_some() => {
+                i = skip_raw_string(&chars, i).unwrap();
+                continue;
+            }
+            '"' => {
+                i = skip_string(&chars, i);
+                continue;
+            }
+            '\'' if i + 2 < chars.len() && chars[i + 2] == '\'' => {
+                i += 3;
+                continue;
+            }
+            '.' if depth == 0 => {
+                let head: String = chars[..i].iter().collect();
+                if !chain_head_valid(&head) {
+                    return None;
+                }
+                let suffix: String = chars[i..].iter().collect();
+                return Some((head, suffix, false));
+            }
+            '(' if depth == 0 => {
+                let head: String = chars[..i].iter().collect();
+                if !chain_head_valid(&head) {
+                    return None;
+                }
+                let close = matching_close(&chars, i)?;
+                let suffix: String = chars[close + 1..].iter().collect();
+                return Some((head, suffix, true));
+            }
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Half B's shape key for a paren-bearing unresolved target:
+/// argument lists collapse to `()`, double-quoted literals to
+/// `""`, everything else — the head segment above all — stays raw,
+/// so distinct heads never share a shape (the collision guard).
+/// `load_graph_from_db(&db).expect` and
+/// `load_graph_from_db(&db1).expect` share the shape
+/// `load_graph_from_db().expect`; `p.split("x").nth(1)` becomes
+/// `p.split().nth()`.
+fn chain_shape(target: &str) -> String {
+    let chars: Vec<char> = target.chars().collect();
+    let mut out = String::with_capacity(target.len());
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            'r' if skip_raw_string(&chars, i).is_some() => {
+                out.push_str("\"\"");
+                i = skip_raw_string(&chars, i).unwrap();
+            }
+            '"' => {
+                out.push_str("\"\"");
+                i = skip_string(&chars, i);
+            }
+            '(' => {
+                out.push_str("()");
+                match matching_close(&chars, i) {
+                    Some(close) => i = close + 1,
+                    None => i = chars.len(),
+                }
+            }
+            c => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    out
 }
 
 /// Split a recorded signature's parameter list on top-level commas.
@@ -2616,6 +3040,305 @@ mod tests {
         let (g, diags) = b.build();
         assert_eq!(call_targets(&g, "p::m::C::main::_cb"), vec!["p::m::C::work"]);
         assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn chain_decompose_table() {
+        let t = |s: &str| chain_decompose(s).map(|(h, x, _)| (h, x));
+        assert_eq!(
+            t("load_graph_from_db(&db).expect"),
+            Some(("load_graph_from_db".to_string(), ".expect".to_string()))
+        );
+        assert_eq!(
+            t("p.split(\"ancestors of\").nth(1).or_else(...)"),
+            Some(("p".to_string(), ".split(\"ancestors of\").nth(1).or_else(...)".to_string()))
+        );
+        // A dot inside a string literal is not a split point.
+        assert_eq!(
+            t("a.b(\"x.y\").c"),
+            Some(("a".to_string(), ".b(\"x.y\").c".to_string()))
+        );
+        // A dot inside parens is not a split point.
+        assert_eq!(
+            t("f(x.y).z"),
+            Some(("f".to_string(), ".z".to_string()))
+        );
+        assert_eq!(t("super().work"), Some(("super".to_string(), ".work".to_string())));
+        // A raw string containing a quote, a paren, and a dot is one
+        // literal: the split lands after its closing hashes.
+        assert_eq!(
+            t("foo(r#\"a \"b\" (c).d\"#).expect"),
+            Some(("foo".to_string(), ".expect".to_string()))
+        );
+        assert_eq!(t("helper"), None);
+        // Invalid heads refuse outright.
+        assert_eq!(t("foo bar().baz"), None);
+        assert_eq!(t("x[0].w"), None);
+    }
+
+    #[test]
+    fn chain_shape_raw_string() {
+        // Raw-string literals collapse whole, quotes inside included.
+        assert_eq!(
+            chain_shape("x.call(r#\"{\"a\": 1}.b\"#, 2).unwrap"),
+            "x.call().unwrap"
+        );
+    }
+
+    #[test]
+    fn chain_shape_table() {
+        assert_eq!(chain_shape("load_graph_from_db(&db).expect"), "load_graph_from_db().expect");
+        assert_eq!(chain_shape("load_graph_from_db(&db1).expect"), "load_graph_from_db().expect");
+        assert_eq!(
+            chain_shape("p.split(\"ancestors of\").nth(1).or_else(...)"),
+            "p.split().nth().or_else()"
+        );
+        assert_eq!(chain_shape("f(g(1), h(2)).z"), "f().z");
+        assert_eq!(chain_shape("super().work"), "super().work");
+    }
+
+    fn chain_builder(calls: Vec<crate::emit::RawCall>) -> GraphBuilder {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "m.rs",
+            "p::m",
+            vec![
+                sym("p::m::load", NodeKind::Function, 1),
+                sym("p::m::run", NodeKind::Function, 5),
+            ],
+            vec![],
+            calls,
+        ));
+        b
+    }
+
+    #[test]
+    fn chain_head_attributes_and_suffix_rides_the_edge() {
+        let b = chain_builder(vec![call("p::m::run", "load(&db).expect", 6)]);
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "p::m::run"), vec!["p::m::load"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+        let edge = g
+            .edges()
+            .find(|e| e.kind == EdgeKind::Calls && e.from == "p::m::run")
+            .expect("calls edge");
+        assert_eq!(
+            edge.attrs.get("chain_suffixes"),
+            Some(&serde_json::json!([".expect"]))
+        );
+    }
+
+    #[test]
+    fn chain_suffixes_accumulate_on_the_single_edge() {
+        let b = chain_builder(vec![
+            call("p::m::run", "load(&a).expect", 6),
+            call("p::m::run", "load(&b).map_err", 7),
+        ]);
+        let (g, _) = b.build();
+        let edges: Vec<_> = g
+            .edges()
+            .filter(|e| e.kind == EdgeKind::Calls && e.from == "p::m::run")
+            .collect();
+        assert_eq!(edges.len(), 1, "dedupe unchanged: one edge");
+        assert_eq!(
+            edges[0].attrs.get("chain_suffixes"),
+            Some(&serde_json::json!([".expect", ".map_err"]))
+        );
+    }
+
+    #[test]
+    fn chain_unresolved_collapses_by_shape_diagnostic_keeps_raw() {
+        let b = chain_builder(vec![
+            call("p::m::run", "missing(&db).expect", 6),
+            call("p::m::run", "missing(&db1).expect", 7),
+        ]);
+        let (g, diags) = b.build();
+        assert_eq!(
+            call_targets(&g, "p::m::run"),
+            vec!["external::missing().expect"],
+            "one shape node for both texts"
+        );
+        assert_eq!(
+            unresolved_targets(&diags),
+            vec!["missing(&db).expect", "missing(&db1).expect"],
+            "diagnostics keep the raw targets"
+        );
+    }
+
+    #[test]
+    fn chain_variable_head_refuses() {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "m.rs",
+            "p::m",
+            vec![
+                sym("p::m::p", NodeKind::Variable, 1),
+                sym("p::m::run", NodeKind::Function, 5),
+            ],
+            vec![],
+            vec![call("p::m::run", "p.split(\"x\").nth(1)", 6)],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(
+            call_targets(&g, "p::m::run"),
+            vec!["external::p.split().nth()"],
+            "a variable head is a receiver, not a callee"
+        );
+        assert_eq!(unresolved_targets(&diags), vec!["p.split(\"x\").nth(1)"]);
+    }
+
+    #[test]
+    fn chain_ambiguous_global_head_refuses_local_head_resolves() {
+        // Two callable `work` symbols in foreign packages.
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "q",
+            "a.rs",
+            "q::a",
+            vec![sym("q::a::work", NodeKind::Function, 1)],
+            vec![],
+            vec![],
+        ));
+        b.add_file(file(
+            "q",
+            "b.rs",
+            "q::b",
+            vec![sym("q::b::work", NodeKind::Function, 1)],
+            vec![],
+            vec![],
+        ));
+        b.add_file(file(
+            "p",
+            "m.rs",
+            "p::m",
+            vec![sym("p::m::run", NodeKind::Function, 5)],
+            vec![],
+            vec![call("p::m::run", "work(x).then", 6)],
+        ));
+        let (g, _) = b.build();
+        assert_eq!(
+            call_targets(&g, "p::m::run"),
+            vec!["external::work().then"],
+            "a global lexicographic pick among several is a guess: refused"
+        );
+        // The same call from inside q::a resolves on locality.
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "q",
+            "a.rs",
+            "q::a",
+            vec![
+                sym("q::a::work", NodeKind::Function, 1),
+                sym("q::a::run", NodeKind::Function, 5),
+            ],
+            vec![],
+            vec![call("q::a::run", "work(x).then", 6)],
+        ));
+        b.add_file(file(
+            "q",
+            "b.rs",
+            "q::b",
+            vec![sym("q::b::work", NodeKind::Function, 1)],
+            vec![],
+            vec![],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "q::a::run"), vec!["q::a::work"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn chain_bare_receiver_refuses_even_with_namesake_fn() {
+        // The cycle-8 hand-check class: `store` here is a receiver
+        // variable; a same-package function named `store` exists.
+        // Attributing the chain to that function is a misattribution —
+        // the stub stands.
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "f.rs",
+            "p::m",
+            vec![
+                sym("p::m::store", NodeKind::Function, 1),
+                sym("p::m::main", NodeKind::Function, 5),
+            ],
+            vec![],
+            vec![call("p::m::main", "store.entitlement(\"x\").expect(\"y\")", 5)],
+        ));
+        let (g, diags) = b.build();
+        // No resolved attribution; the shape-collapsed stub stands.
+        assert_eq!(
+            call_targets(&g, "p::m::main"),
+            vec!["external::store.entitlement().expect()"]
+        );
+        assert_eq!(
+            unresolved_targets(&diags),
+            vec!["store.entitlement(\"x\").expect(\"y\")"]
+        );
+    }
+
+    #[test]
+    fn chain_qualified_head_must_suffix_match() {
+        // `zip::ZipArchive::new` must not land on a namesake `new`;
+        // `quarry::Engine::new` suffix-matches and resolves.
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "f.rs",
+            "p::m",
+            vec![
+                sym("p::quarry::Engine", NodeKind::Class, 1),
+                sym("p::quarry::Engine::new", NodeKind::Method, 2),
+                sym("p::m::main", NodeKind::Function, 5),
+            ],
+            vec![],
+            vec![
+                call("p::m::main", "zip::ZipArchive::new(r).build()", 5),
+                call("p::m::main", "quarry::Engine::new(r).build()", 6),
+            ],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(
+            call_targets(&g, "p::m::main"),
+            vec!["external::zip::ZipArchive::new().build()", "p::quarry::Engine::new"]
+        );
+        assert_eq!(
+            unresolved_targets(&diags),
+            vec!["zip::ZipArchive::new(r).build()"]
+        );
+    }
+
+    #[test]
+    fn chain_self_receiver_resolves_own_type_method() {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "p",
+            "f.rs",
+            "p::m",
+            vec![
+                sym("p::m::Walker", NodeKind::Class, 1),
+                sym("p::m::Walker::text", NodeKind::Method, 2),
+                sym("p::m::Walker::walk", NodeKind::Method, 5),
+            ],
+            vec![],
+            vec![call("p::m::Walker::walk", "self.text(p).split('.')", 5)],
+        ));
+        let (g, _diags) = b.build();
+        assert!(call_targets(&g, "p::m::Walker::walk").contains(&"p::m::Walker::text".to_string()));
+    }
+
+    #[test]
+    fn chain_tier_flag_off_restores_raw_stubs() {
+        let b = chain_builder(vec![call("p::m::run", "load(&db).expect", 6)])
+            .with_chain_tier(false, false);
+        let (g, diags) = b.build();
+        assert_eq!(
+            call_targets(&g, "p::m::run"),
+            vec!["external::load(&db).expect"]
+        );
+        assert_eq!(unresolved_targets(&diags), vec!["load(&db).expect"]);
     }
 
     fn r2_builder(sig: &str) -> GraphBuilder {

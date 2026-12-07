@@ -2230,7 +2230,7 @@ components:
             | kind | allowed attrs |
             |---|---|
             | `imports` | `bindings`, `line` |
-            | `calls` | `line`, `arg_shapes` |
+            | `calls` | `line`, `arg_shapes`, `chain_suffixes` |
             | `inherits` | `bases` |
             | `implements` | `members` |
             | `defines` | `line` |
