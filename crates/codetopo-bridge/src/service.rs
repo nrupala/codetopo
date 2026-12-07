@@ -48,7 +48,7 @@
 //!   is gone and is never resurrected.
 //!
 //! Three of those transitions also email the buyer (see
-//! [`maybe_email_lifecycle`]): a cancellation scheduled for the
+//! `maybe_email_lifecycle`): a cancellation scheduled for the
 //! period end, a subscription ended (the `deleted` event, or an
 //! update whose cancellation is already effective), and the first
 //! entry into past-due. The trigger is derived from the event and
@@ -56,7 +56,7 @@
 //! the same best-effort discipline as the key email: a failed send
 //! is logged and never fails the webhook.
 //!
-//! A fourth email rides the same seam (see [`maybe_email_refund`]):
+//! A fourth email rides the same seam (see `maybe_email_refund`):
 //! when a charge against a codetopo subscription is refunded, the
 //! buyer hears the amount, the plan, and what the refund does to
 //! the key. A partial refund changes no bridge state — it is not
@@ -70,7 +70,7 @@
 //! Customer Portal to stop the next charge — the bridge holds no
 //! Stripe secret key and cannot cancel it for them. One renewal
 //! edge follows from that (Wright's call under the ruling, named
-//! in [`apply_payment_succeeded`] for the Director's correction):
+//! in `apply_payment_succeeded` for the Director's correction):
 //! a later payment for a subscription a full refund ended
 //! re-activates the entitlement — money taken is service owed.
 //! The charge payload names an invoice, not a subscription, so
@@ -170,7 +170,7 @@ impl Policy {
 /// so a failure leaves Stripe's retry free to converge.
 ///
 /// `mailer` is the key-delivery email transport, when configured.
-/// After an event applies, [`maybe_email_key`] offers the send for
+/// After an event applies, `maybe_email_key` offers the send for
 /// the event's subscription; email is a side channel with its own
 /// failure rules (see there) and never changes the outcome here.
 pub fn apply_event(

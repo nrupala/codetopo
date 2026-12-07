@@ -36,7 +36,7 @@ enum Commands {
         #[arg(long)]
         db: PathBuf,
         /// Fallback package name for symbol ids (default: file stem of
-        /// <repo>). Files under a Cargo.toml / package.json manifest
+        /// `<repo>`). Files under a Cargo.toml / package.json manifest
         /// belong to that manifest's package instead.
         #[arg(long)]
         package: Option<String>,

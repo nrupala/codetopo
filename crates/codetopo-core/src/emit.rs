@@ -85,7 +85,8 @@ pub struct RawSymbol {
 /// `class X extends Y` / `implements Z`, `interface A extends B`.
 /// Names resolve at build time with the same best-effort rules as
 /// refs; unresolvable heritage is silent. `kind` is only ever
-/// [`EdgeKind::Inherits`] or [`EdgeKind::Implements`] — the builder
+/// [`crate::schema::EdgeKind::Inherits`] or
+/// [`crate::schema::EdgeKind::Implements`] — the builder
 /// ignores anything else.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RawHeritage {

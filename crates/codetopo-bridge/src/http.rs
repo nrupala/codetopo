@@ -95,7 +95,7 @@ pub struct BridgeState {
 /// both routes answer `404`, which is what a scanner probing the port
 /// should see. This keeps the router construction infallible and the
 /// closed state observable from a single place
-/// ([`operator_authorised`]).
+/// (`operator_authorised`).
 pub fn router(state: Arc<BridgeState>) -> Router {
     router_with_sink(state, reqlog::LogSink::stderr())
 }
@@ -103,7 +103,7 @@ pub fn router(state: Arc<BridgeState>) -> Router {
 /// Builds the bridge router with an explicit per-request log sink.
 /// [`router`] delegates with the stderr sink; tests pass a capturing
 /// sink and assert on exactly the lines emitted. The logging layer
-/// wraps the whole router (see [`log_layer`]), so every route — and
+/// wraps the whole router (see `log_layer`), so every route — and
 /// every unmatched path — leaves its one line.
 pub fn router_with_sink(state: Arc<BridgeState>, sink: reqlog::LogSink) -> Router {
     let log_state = LogLayerState {

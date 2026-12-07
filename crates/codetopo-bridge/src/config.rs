@@ -4,7 +4,7 @@
 
 //! Bridge configuration, all of it from the environment.
 //!
-//! The data dir comes from the server crate's own [`Config`], so the
+//! The data dir comes from the server crate's own [`codetopo_server::config::Config`], so the
 //! bridge and the server always name the same `keys.db` — there is no
 //! second path variable to drift. Everything Stripe-shaped is required
 //! and has no default: a bridge that boots without its webhook secret or

@@ -131,7 +131,8 @@ impl GraphBuilder {
     ///   the first occurrence is kept and the duplicate is ignored wholesale
     ///   (no node, no contains edge, no calls/refs recorded for it).
     /// - Tiers are classified by node kind in the builder (see
-    ///   [`tier_for`]): skeleton `core`, types `recommended`, the rest
+    ///   [`DomainProfile::tier_for`](crate::profile::DomainProfile::tier_for)):
+    ///   skeleton `core`, types `recommended`, the rest
     ///   `optional` — one rule for every surface to agree on.
     /// - `RawImport.from_module_id` must be a known module, else an
     ///   [`Diagnostic::UnknownSymbol`] and the import is skipped. The import
@@ -548,14 +549,14 @@ impl GraphBuilder {
     /// Resolve calls, detect cycles, return (graph, diagnostics).
     ///
     /// - Imports: `to_module_id` resolves via
-    ///   [`GraphBuilder::import_target`] — an exact module, the longest
+    ///   `GraphBuilder::import_target` — an exact module, the longest
     ///   module prefix of the target path, a bare-name sibling module
     ///   in the importing module's own directory, or a workspace package
     ///   present in the graph; otherwise an `external::` stub is
     ///   created — no diagnostic (external dependencies are normal).
     ///   Duplicate (from, to) imports merge: bindings union (sorted),
     ///   smallest line kept.
-    /// - Calls resolve via [`GraphBuilder::resolve`]; failures create/reuse an
+    /// - Calls resolve via `GraphBuilder::resolve`; failures create/reuse an
     ///   `external::{to_name}` stub, record ONE deduped
     ///   [`Diagnostic::UnresolvedCall`] per distinct target name, and still
     ///   create the calls edge (CODE_SCHEMA §5.3: unresolved targets are

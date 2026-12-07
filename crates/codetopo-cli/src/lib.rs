@@ -702,7 +702,7 @@ pub fn verify_proof_file(
 
 /// Restore a snapshot JSON file into the store at `db_path`.
 ///
-/// Verification comes first (see [`verify_snapshot`]) and is not
+/// Verification comes first (see `verify_snapshot`) and is not
 /// optional about the parts that need no key. Restoring with no
 /// certificate at all, or with a certificate but no key, requires
 /// `allow_unverified` and is loud about it. Only a verified snapshot
