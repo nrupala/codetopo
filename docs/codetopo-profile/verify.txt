@@ -1,3 +1,0 @@
-audit entries: 3
-chain valid: true
-head: d60114657d935517e70839e73572605866b8d88f446d766045b7efeedb9beda6

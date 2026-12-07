@@ -106,8 +106,7 @@ task-level composites are future build work);
 agent onboarding — met by this file (+ `GEMINI.md`, `llms-install.md`);
 zero-compile install — met for `codetopo-mcp`/`codetopo-acp` prebuilt
 release binaries (CLI/server install via crates.io); measured traces —
-met in part (`docs/scale-gate.md` measured record; a public
-tool-call/token comparison trace in `docs/agent-economics-trace.md`
-(2026-11-18) and its re-run `docs/agent-economics-trace-rerun.md`
-(2026-12-02)); terminal-story docs —
+met in part (a 10,000-file scale measurement and a tool-call/token
+comparison trace are on record with the project; the records are kept
+with the project's internal documentation); terminal-story docs —
 met (README example session shows real fixture output).*
