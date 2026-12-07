@@ -13,6 +13,14 @@ entries — is kept with the project's internal documentation.
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-06
+
+The 19-language release line. Sixteen language extractors land
+on top of the 0.9.x line's three (Rust, TypeScript/JavaScript,
+Python), and the English document profile ships as a product
+surface. There is no 0.9.2: the scope that number was reserved
+for is carried by this release line instead.
+
 - **Documentation re-set (2026-12-06).** This repository now
   carries the user documentation set only. Internal documents —
   design and verification records, the scale-gate record, the
@@ -160,15 +168,6 @@ entries — is kept with the project's internal documentation.
   `codetopo-acp` on the same five-platform matrix, so the
   next gated release ships all four binaries as prebuilt
   downloads.
-
-## [0.10.0] — prepared 2026-11-20 (release gate run 2026-11-20; tag pending)
-
-The 19-language release line. Sixteen language extractors land
-on top of the 0.9.x line's three (Rust, TypeScript/JavaScript,
-Python), and the English document profile ships as a product
-surface. There is no 0.9.2: the scope that number was reserved
-for is carried by this release line instead.
-
 - **Security updates.** `lettre` 0.11.23 → 0.11.24
   (RUSTSEC-2026-0560…0565) and `rustix` 1.1.5 → 1.1.6
   (RUSTSEC-2026-0486), lockfile-only.
