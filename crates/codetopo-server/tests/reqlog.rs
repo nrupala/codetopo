@@ -219,7 +219,7 @@ async fn a_parameterised_route_logs_its_pattern_exactly_once() {
     );
     let line = &lines[0];
     assert!(
-        line.contains("route=/v1/graphs/:id/stats"),
+        line.contains("route=/v1/graphs/{id}/stats"),
         "matched pattern, not the concrete path: {line}"
     );
     assert!(
