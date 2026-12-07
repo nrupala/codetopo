@@ -14,10 +14,15 @@ every product's documentation states its diagnostics story —
 and it is written from the ship-evidence census of 2026-11-30,
 which scored each surface against that rule.
 
-The headline is plain: **no Codetopo surface has a diagnostics
-bundle today.** One surface (the Agent) keeps proper logs; the
-rest log to a terminal or a journal that does not keep them,
-and no surface writes a crash record before it dies. The dates
+The headline, kept current: **the local surfaces — the CLI,
+the MCP server, and the english-ingest companion — and the
+hosted pair now meet the standard in code.** Each keeps
+proper logs and writes a crash record before it dies; the
+local surfaces and the hosted bridge export a one-action
+diagnostics bundle with a user-fired send path. The hosted
+changes are live on the host only once the gated deploy
+lands and is read back. The Codetopo Agent keeps its logs
+but still has no crash capture and no bundle. The dates
 below are the census's closing dates for each gap — PROPOSED
 where they ride the next release scope, plain where no release
 is needed. This page changes in the same change that closes an
@@ -42,58 +47,96 @@ exportable in one action, with a send path the user fires
 deliberately. A diagnostics page or endpoint on its own does
 not meet it.
 
+## What redaction does (local surfaces)
+
+The local logs, crash records, and bundles pass through one
+pattern-based redaction, mirrored in Rust and Python: email
+addresses, bearer tokens, secret-prefixed tokens (the Stripe,
+GitHub, Slack, and AWS shapes), hex runs of 32 or more, and
+absolute file paths are replaced with markers before text is
+written to a bundle — and crash messages are redacted before
+they are written at all. A bundle is then re-scanned before it
+is written: if a pattern survives anywhere, the bundle is
+refused, naming only the section. The one address never
+redacted is the developer's own published send address below —
+the bundle's README must carry it. Pattern-based redaction is
+a fence, not a proof: the stronger guarantee is what the
+programs refuse to record in the first place (argument values,
+input paths, document text), stated per surface below.
+
+
 ## CLI — `codetopo`
 
-**Logs.** None. The CLI writes no log file: everything it says
-goes to stdout and stderr, and is gone when the terminal
-closes. One durable record does exist inside each graph
-database — a tamper-evident, hash-chained audit log of graph
-operations — but that is data provenance, not operational
-logging: a run that fails before indexing leaves no record
-anywhere. A log file is census item A-1, PROPOSED 2026-12-19.
+**Logs.** Present. Every run appends one line to the
+diagnostics log — the clap-resolved subcommand name, the
+outcome, the duration, and the version; argument values are
+never logged. The log lives in the diagnostics directory,
+which resolves as: the `CODETOPO_DIAG_DIR` environment
+variable, else `$XDG_STATE_HOME/codetopo`, else
+`~/.local/state/codetopo`, else
+`%USERPROFILE%/.local/state/codetopo`, else the system temp
+directory's `codetopo-diag`. The file is
+`logs/codetopo.log`; it rotates at 1 MiB to `.log.1`. Census
+item A-1 is closed by this change. (The hash-chained audit log
+inside each graph database remains what it was: data
+provenance, not operational logging.)
 
-**On failure.** A panic prints to stderr and leaves no failure
-record; there is no panic hook. A crash record is census item
-A-3, PROPOSED 2026-12-19.
+**On failure.** A panic hook, installed before anything else
+in `main`, writes a crash record —
+`crash-records/crash-codetopo-<pid>-<time>-<nanos>.json` —
+holding the surface, the version, the thread, the source
+location, and the panic message after redaction. Census item
+A-3 is closed by this change.
 
-**Bundle.** None. The `diagnostics`, `stats` and `verify`
-commands report on a graph, not on the app, and `--version`
-reports the binary version; nothing assembles logs, crash
-records and state into one file. A one-action bundle export is
-census item A-2, PROPOSED 2026-12-19.
+**Bundle.** `codetopo diag bundle [--out PATH]` assembles
+ONE `.tar.gz`: a manifest (sha256 and size per file), the
+versions, the app state (version, crash count, log size), the
+config state (a fixed allowlist of environment variable NAMES
+as set/unset — values are never read), the log tail (the last
+200 lines, redacted), up to 20 crash records (redacted), and
+a README with the send steps. The fail-closed leak scan runs
+before anything is written. `codetopo diag show` is the CLI's
+diagnostics surface: it prints the directory, the log, and
+the crash count. Census item A-2 is closed by this change.
 
-**Sending evidence today.** Capture the run: redirect stdout
-and stderr to a file, and note the output of
-`codetopo --version` and the exact command you ran. Attach the
-capture to an email to info@aimlds.org. Under the standard,
-the bundle export will assemble that set in one action and
-your own mail app will send it; the CLI gains no network
-permission.
+**Sending evidence.** Run `codetopo diag bundle` and attach
+the resulting file to an email to info@aimlds.org from your
+own mail app. The CLI gains no network permission: it prints
+the path and the instruction, and sends nothing itself.
+
 
 ## MCP server — `codetopo-mcp`
 
-**Logs.** Stderr only: a small number of startup and error
-lines. Stdout is sealed for the JSON-RPC protocol by design,
-so stderr is the only channel, and it ends with the client
-session — nothing is kept. A log file in the server's data
-area is census item B-1, PROPOSED 2026-12-19.
+**Logs.** Present. Every request appends one line to
+`logs/codetopo-mcp.log` in the same diagnostics directory:
+the method, the outcome, the duration, and the version — and
+for `tools/call`, the tool name, but only when it has a real
+tool name's shape; anything else is logged as `<invalid>`.
+Arguments are never logged. Stdout stays sealed for the
+protocol, exactly as before. Census item B-1 is closed by
+this change.
 
-**On failure.** No panic hook. A dying server shows to its
-client only as a closed pipe and writes no record. A crash
-record is census item B-3, PROPOSED 2026-12-19.
+**On failure.** The panic hook is installed before the stdout
+seal, so a crash anywhere below it still leaves its record:
+the same crash-record shape as the CLI, surface
+`codetopo-mcp`. Census item B-3 is closed by this change.
 
-**Bundle.** None. The initialize handshake returns the server
-name and version, and the diagnostics and stats tools report
-graph state; neither reports the server's own state, and
-nothing assembles a troubleshooting set. A bundle-export tool
-is census item B-2, PROPOSED 2026-12-19.
+**Bundle.** The tool `codetopo_diagnostics_bundle` assembles
+the same bundle inventory as the CLI's, into the diagnostics
+directory's `bundles/` folder, and returns the path, the
+size, and the send instruction. Its only argument is an
+optional `label` (1–32 of A–Z, a–z, 0–9, `-`, `_`; anything
+else is refused and nothing is written). There is
+deliberately no path argument: a client cannot steer the
+write, and the handler verifies the canonical path is inside
+the bundles directory before returning it. Census item B-2
+is closed by this change.
 
-**Sending evidence today.** If your MCP client keeps a session
-log, save it; note the client and its version, and the server
-version from the handshake. Email them to info@aimlds.org.
-Under the standard, a diagnostics tool will write the full set
-to one file on request, for your own mail app to send; the
-server has no network today and gains none.
+**Sending evidence.** Call `codetopo_diagnostics_bundle` and
+attach the returned file to an email to info@aimlds.org from
+your own mail app. The server has no network today and gains
+none.
+
 
 ## Hosted server and bridge — `codetopo-server`, `codetopo-bridge`
 
@@ -114,35 +157,112 @@ closed, four days ahead of its 2026-12-05 date. The one other
 durable file is the server's metering log
 (`/var/lib/codetopo/metering.log`, rotated), and it records
 usage and billing events, not operational behaviour. The
-deeper point is unchanged: the binaries log little at
-runtime — the startup line is the only operational line on
-the paths tested, with nothing written per request — so what
-the services choose to say remains a code matter for the
-next release scope, not something a host setting can fix.
+deeper point stood until this release scope: the binaries
+logged little at runtime — the startup line was the only
+operational line on the paths tested, with nothing written
+per request — so what the services chose to say was a code
+matter, not something a host setting could fix. This change
+closes that gap in code. Each service now writes exactly
+one operational line per request to stderr, in a fixed
+field set: the HTTP method, the route (the matched route
+pattern on the server; the path on the bridge, whose routes
+are all literal), the response status, an outcome class
+(`ok`, `client-error`, or `server-error`), and the duration
+in milliseconds. An authenticated server line also carries
+the key fingerprint — the first 12 hex chars of SHA-256 of
+the verified key id — and the key's plan; the raw key id is
+never logged (the bundle strips it from the metering
+records it exports, and the journal itself is exported,
+redacted, in that bundle, so a raw id in the journal would
+defeat that posture). The bridge's webhook line carries the
+Stripe event type, and only when the event was
+signature-verified and parsed. Request and response bodies,
+query strings, header values, bearer secrets, claim tokens,
+Stripe object ids, and buyer emails are never logged: the
+line formatters take only the closed field set above, so
+there is no parameter through which such a value could
+reach a line, and planted-secret tests drive both surfaces
+asserting exactly that. The bridge's `/healthz` route is
+rate-limited to one line per minute (the first request in
+the minute, carrying a count of the polls skipped since the
+last emitted line), so a supervisor's liveness check cannot
+dominate the journal. Stated honestly, as with C-2: these
+lines are live on the host only once this build is deployed
+there and read back; until then the running binaries still
+say only their startup line.
 
-**On failure.** Neither binary has a panic hook. systemd
-restarts a failed unit (Restart=on-failure), but a supervisor
-noticing a death is not crash capture: the dying process
-writes no failure record of its own. Panic-hook crash records
-in both binaries are census item C-3, PROPOSED 2026-12-19.
+**On failure.** Both binaries now write their own failure
+record before they die — census item C-3, closed in code by
+this change. Each installs a panic hook at startup
+(`codetopo_server::crash`): when a thread panics, the hook
+writes one plain-text record into
+`<data_dir>/crash-records/` and then delegates to the previous
+hook, so the runtime's own panic line still reaches the
+journal; and when `run()` itself fails — a startup or serve
+error — `main()` writes a `fatal-exit` record on the same
+path before exiting. A record carries the binary, its
+version, the kind (`panic` or `fatal-exit`), the timestamp,
+the pid, the thread name, and the process uptime; a panic
+record adds the panic message, its source location, and a
+bounded backtrace summary. Panic text is treated as
+untrusted — a panic message can embed formatted values — so
+the writer redacts it (secret prefixes, Stripe ids, email
+shapes, long hex runs, and `Bearer` token values) and caps
+every field before anything touches disk, and the hook
+itself can never panic: its body runs under `catch_unwind`
+and swallows every IO error. Records are bounded in size and
+number: the file name is built only from the binary name,
+the timestamp and the pid, the write is atomic for readers
+(a temporary sibling renamed into place), and rotation
+keeps the newest 10 records per binary. The honest limit,
+stated plainly: a death that is not a panic — an
+out-of-memory abort, a SIGKILL — runs no hook and leaves no
+record; there the supervisor's restart and the journal are
+the evidence, as with any panic-hook design. systemd still
+restarts a failed unit (Restart=on-failure), but that is no
+longer the only trace a death leaves. As with the logging
+above: this is live on the host only once this build is
+deployed there and read back.
 
-**Bundle.** None, and this surface has no user-side send path
-at all. What exists: the server's root page returns the
-service name, version and documentation links; the bridge's
-`/healthz` returns the bare text "ok" — liveness only; the
-server has no health endpoint, by design. The target shape is
-an operator-side one-action export (versions, configuration
-state, store health, metering and log tails) together with a
-help and diagnostics page for the bridge, which has none of
-its own today. That is census item C-2, dated 2026-12-12.
+**Bundle.** The bundle now exists, in the bridge. The bridge
+serves a help and diagnostics page at `GET /diagnostics` and
+the bundle itself at `GET /diagnostics/bundle`, both gated by
+`CODETOPO_OPERATOR_TOKEN`: when that variable is unset both
+routes answer 404, and when it is set a missing or wrong
+bearer token is a 401, compared in constant time. The bundle
+is a gzip tar assembled in memory, in one action, and
+contains: the bridge and server versions; systemd health for
+both units; configuration state as environment variable
+names with set/unset only, never values; store health as
+counts only (no key ids, no buyer addresses, no row content);
+journal tails for both units with email addresses, Stripe
+tenant ids and secret-shaped strings redacted; the metering
+tail with each record's `key_id` field removed; the unit
+files with `Environment=` values reduced to variable names;
+a crash-records inventory (count, file names, sizes and
+modification times, newest first) plus one section per
+crash record on disk, each redacted like the journal tails;
+and a manifest with a sha256 and size per file. A fail-closed
+leak scan runs over the redacted sections before the archive
+is served: if a pattern survives, no bundle is returned. The
+operator downloads the bundle and emails it from their own
+mail app to info@aimlds.org; the send path is that deliberate
+act, and neither service gains a sending role. The server
+gains no new surface from any of this. That is census item
+C-2, dated 2026-12-12 — and, stated honestly, C-2 closes only
+when this build is deployed to the box and read back there;
+the code landing is not the closure.
 
-**Sending evidence today.** Note the time, the endpoint, the
+**Sending evidence today.** Open the bridge's diagnostics
+page (`GET /diagnostics`, with the operator token), download
+the bundle from `GET /diagnostics/bundle`, and attach it to
+an email you send from your own mail app to info@aimlds.org,
+noting the time and the endpoint that misbehaved. The bundle
+is assembled on the bridge and handed to you; nothing leaves
+the box on its own. Until the build is deployed to the box,
+the manual route stands: note the time, the endpoint, the
 request that failed and the response you received, and email
-them to info@aimlds.org; the operator assembles the
-server-side evidence by hand. Under the standard, the
-operator-side export replaces the hand assembly, and the
-operator's own mail app does any sending — the server gains
-no new sending role.
+them instead.
 
 ## Codetopo Agent
 
@@ -178,24 +298,52 @@ today and under the standard.
 
 ## Anvaya English companion — `tools/english-ingest`
 
-**Logs.** None: all output is stdout and stderr, and refusals
-print to stderr. **On failure,** no crash record is written.
-**Bundle.** None. Help is present: `--help` covers every flag,
-and a README ships beside the tool. Bringing the companion to
-the standard — log file, bundle export, crash record — is
-census item E-1, PROPOSED 2026-12-19, in the same batch as the
-CLI items.
+**Logs.** Present, in the companion's own shape. Every run
+appends one line to `logs/english-ingest.log` in the same
+diagnostics directory as the Rust surfaces: the outcome
+(`ok`, `refusal`, or `error`), the pinned parser and model
+versions, and — on success — the node and edge counts. The
+input path, the document label, and the document text are
+never logged.
 
-**Sending evidence today.** Capture the command's stdout and
-stderr, note the command you ran, and email the capture to
-info@aimlds.org.
+**On failure.** An excepthook writes a crash record — the
+exception type, this file's line, and the redacted message —
+before the interpreter prints the traceback. Refusals (exit
+2) are not crashes: they write no record and are logged as
+refusals.
+
+**Bundle.** `english_ingest.py --diag-bundle
+[--bundle-out PATH]` assembles the same inventory as the
+Rust bundles (its versions file carries the Python version,
+the spaCy version read from package metadata, and the model
+pin), and `--diag-show` prints the summary. Both modes run
+on a machine where the parser is not installed: they never
+import spaCy. Census item E-1 is closed by this change.
+
+**How the companion's shape differs, stated.** It is a
+single-shot tool, so its diagnostics surface is a mode, not
+a subcommand or a protocol tool, and its crash capture is an
+excepthook, not a panic hook. Everything else — the
+directory, the inventory, the redaction, the leak scan, the
+send path — mirrors the Rust surfaces.
+
+**Sending evidence.** Run `english_ingest.py --diag-bundle`
+and attach the resulting file to an email to
+info@aimlds.org from your own mail app. The companion sends
+nothing itself.
+
 
 ## What this page is not
 
 - Not a claim of compliance. As of the 2026-11-30 census the
-  count is: logs present on one surface of five, crash capture
-  on none, a bundle on none. The dates above are commitments
-  recorded by that census, not features.
+  count was: logs present on one surface of five, crash capture
+  on none, a bundle on none. Since then the local surfaces have
+  closed their legs and the hosted pair has gained its bundle
+  (C-2) and its crash capture (C-3) — all in code; the hosted
+  changes are live on the host once deployed and read back, as
+  each section states. What still stands open is the Agent's
+  bundle and crash capture, on their dates. The dates above are
+  commitments recorded by that census, not features.
 - Not a data-collection notice. Nothing described here gathers
   user content, and nothing leaves a machine unless its user
   or operator sends it.

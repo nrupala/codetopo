@@ -64,6 +64,10 @@
           "required": false,
           "type": "string[]"
         },
+        "chain_suffixes": {
+          "required": false,
+          "type": "string[]"
+        },
         "line": {
           "required": false,
           "type": "number"

@@ -4,7 +4,7 @@
 
 //! Bridge configuration, all of it from the environment.
 //!
-//! The data dir comes from the server crate's own [`Config`], so the
+//! The data dir comes from the server crate's own [`codetopo_server::config::Config`], so the
 //! bridge and the server always name the same `keys.db` — there is no
 //! second path variable to drift. Everything Stripe-shaped is required
 //! and has no default: a bridge that boots without its webhook secret or
@@ -102,7 +102,16 @@ pub struct BridgeConfig {
     /// Key-delivery email settings, when SMTP submission is
     /// configured. `None` is a supported state — the claim page is
     /// then the only delivery channel, as before this feature.
+    /// Key-delivery email settings, when SMTP submission is
+    /// configured. `None` is a supported state — the claim page is
+    /// then the only delivery channel, as before this feature.
     pub mail: Option<MailConfig>,
+    /// The operator token gating the diagnostics surface (census C-2).
+    /// `None` (unset or empty) disables the surface: both
+    /// `/diagnostics` routes answer `404`. Set, the token must be
+    /// presented as `Authorization: Bearer <token>` on every request.
+    /// Environment-only; never logged.
+    pub operator_token: Option<String>,
 }
 
 impl BridgeConfig {
@@ -112,9 +121,11 @@ impl BridgeConfig {
     /// siblings, via [`ServerConfig::from_env`]), plus
     /// `CODETOPO_BRIDGE_BIND`, `CODETOPO_STRIPE_WEBHOOK_SECRET`,
     /// `CODETOPO_STRIPE_PRICE_ID`, `CODETOPO_CLAIM_KEY`, and optionally
-    /// `CODETOPO_PLAN` (default: the hosted plan) and
+    /// `CODETOPO_PLAN` (default: the hosted plan),
     /// `CODETOPO_STRIPE_PRICE_ID_GUARDRAILS` (the Guardrails tier's
-    /// price; absent, that tier is not sold). Key-delivery email
+    /// price; absent, that tier is not sold), and
+    /// `CODETOPO_OPERATOR_TOKEN` (the diagnostics surface's gate;
+    /// absent, that surface is off). Key-delivery email
     /// is configured by the `CODETOPO_SMTP_*` family (see
     /// [`MailConfig::from_lookup`]); unconfigured, it is simply off.
     pub fn from_env() -> Result<Self, BridgeError> {
@@ -134,6 +145,12 @@ impl BridgeConfig {
         let plan = env_string("CODETOPO_PLAN", DEFAULT_PLAN);
         let claim_key = parse_claim_key(&required("CODETOPO_CLAIM_KEY")?)?;
         let mail = MailConfig::from_lookup(|name| std::env::var(name).ok())?;
+        // The diagnostics surface's gate (census C-2). Optional:
+        // unset or empty means the surface is off, and the routes
+        // answer 404. The token is never logged, never defaulted,
+        // and never derived — an operator who wants the surface
+        // generates a token and sets it explicitly.
+        let operator_token = optional("CODETOPO_OPERATOR_TOKEN");
         let keys_db_path = server.keys_db_path();
         Ok(BridgeConfig {
             data_dir: server.data_dir,
@@ -145,6 +162,7 @@ impl BridgeConfig {
             plan,
             claim_key,
             mail,
+            operator_token,
         })
     }
 }

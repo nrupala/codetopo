@@ -70,7 +70,11 @@
  *     describe_schema  {} — needs no graph data.
  *     stats            {}
  *     search_symbols   {"query": "...", "limit": 20}
- *     get_symbol       {"node": "<id>"}
+ *     get_symbol       {"node": "<id>", "limit": 20, "expand": false}
+ *                        — the counted envelope: each edge group is
+ *                        bounded at `limit` with the true totals
+ *                        stated; "expand": true returns the complete
+ *                        dossier.
  *     descendants      {"node": "<id>", "limit": 20, "expand": false}
  *     ancestors        {"node": "<id>", "limit": 20, "expand": false}
  *     blast_radius     {"node": "<id>", "limit": 20, "expand": false}
@@ -110,7 +114,7 @@ extern "C" {
 typedef struct codetopo_graph codetopo_graph;
 
 /** Version of the codetopo core this library was built against
- *  (e.g. "0.10.0"). Static string — do NOT free. */
+ *  (e.g. "0.11.0"). Static string — do NOT free. */
 const char *codetopo_version(void);
 
 /** Core schema version this build speaks (e.g. "2.0"), taken from the

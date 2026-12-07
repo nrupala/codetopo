@@ -70,7 +70,7 @@ const MAX_LIMIT: usize = 1000;
 /// The resolved configuration plus the tenancy store: the metering log
 /// is owned by the auth layer, which is applied around the router
 /// rather than inside it, and the key store is shared with that layer.
-/// A handler still cannot reach a secret — [`KeyStore`] exposes none;
+/// A handler still cannot reach a secret — [`crate::keys::KeyStore`] exposes none;
 /// the state holds it for exactly one number, the active-key count the
 /// ownerless-index rule turns on (see [`crate::tenancy`]). Tenancy is
 /// different — a handler *must* consult it before touching an index —
@@ -113,7 +113,7 @@ impl AppState {
     }
 }
 
-/// The tenancy gate every `/v1/graphs/:id/…` handler passes before it
+/// The tenancy gate every `/v1/graphs/{id}/…` handler passes before it
 /// touches the index (paid-path plan S1, gap G2).
 ///
 /// * No ownership record: a legacy index (written before tenancy, or
@@ -172,25 +172,25 @@ pub fn router(state: AppState) -> Router {
     // work must never be abandoned by a timer (see `index`).
     let envelope = state.envelope.clone();
     let queries = Router::new()
-        .route("/v1/graphs/:id/descendants", get(descendants))
-        .route("/v1/graphs/:id/ancestors", get(ancestors))
-        .route("/v1/graphs/:id/blast-radius", get(blast_radius))
-        .route("/v1/graphs/:id/path", get(path))
-        .route("/v1/graphs/:id/stats", get(stats))
-        .route("/v1/graphs/:id/verify", get(verify))
-        .route("/v1/graphs/:id/snapshot", get(snapshot))
-        .route("/v1/graphs/:id/neighborhood", get(neighborhood))
-        .route("/v1/graphs/:id/symbol", get(symbol))
-        .route("/v1/graphs/:id/search", get(search))
-        .route("/v1/graphs/:id/diagnostics", get(diagnostics))
-        .route("/v1/graphs/:id/rank", get(rank))
-        .route("/v1/graphs/:id/diagnose-hotspot", get(diagnose_hotspot))
-        .route("/v1/graphs/:id/diff", get(diff))
-        .route("/v1/graphs/:id/metrics", get(metrics))
-        .route("/v1/graphs/:id/communities", get(communities))
-        .route("/v1/graphs/:id/topo-sort", get(topo_sort))
-        .route("/v1/graphs/:id/render", get(render))
-        .route("/v1/graphs/:id/history", get(history))
+        .route("/v1/graphs/{id}/descendants", get(descendants))
+        .route("/v1/graphs/{id}/ancestors", get(ancestors))
+        .route("/v1/graphs/{id}/blast-radius", get(blast_radius))
+        .route("/v1/graphs/{id}/path", get(path))
+        .route("/v1/graphs/{id}/stats", get(stats))
+        .route("/v1/graphs/{id}/verify", get(verify))
+        .route("/v1/graphs/{id}/snapshot", get(snapshot))
+        .route("/v1/graphs/{id}/neighborhood", get(neighborhood))
+        .route("/v1/graphs/{id}/symbol", get(symbol))
+        .route("/v1/graphs/{id}/search", get(search))
+        .route("/v1/graphs/{id}/diagnostics", get(diagnostics))
+        .route("/v1/graphs/{id}/rank", get(rank))
+        .route("/v1/graphs/{id}/diagnose-hotspot", get(diagnose_hotspot))
+        .route("/v1/graphs/{id}/diff", get(diff))
+        .route("/v1/graphs/{id}/metrics", get(metrics))
+        .route("/v1/graphs/{id}/communities", get(communities))
+        .route("/v1/graphs/{id}/topo-sort", get(topo_sort))
+        .route("/v1/graphs/{id}/render", get(render))
+        .route("/v1/graphs/{id}/history", get(history))
         .route("/v1/schema", get(schema))
         .route_layer(axum::middleware::from_fn_with_state(
             envelope,
@@ -198,7 +198,7 @@ pub fn router(state: AppState) -> Router {
         ));
     Router::new()
         .route("/v1/index", post(index))
-        .route("/v1/graphs/:id/ask", post(crate::ask::ask))
+        .route("/v1/graphs/{id}/ask", post(crate::ask::ask))
         .merge(queries)
         .with_state(state)
 }
@@ -1098,10 +1098,14 @@ async fn neighborhood(
     })))
 }
 
-/// `GET /v1/graphs/{id}/symbol?node=` — one node in full: the DESIGN §3
-/// dossier (the node, its incident edges grouped by kind and direction,
-/// and the counts), serialized by the core type itself so the CLI and
-/// MCP answers are the same object plus `index_id`.
+/// `GET /v1/graphs/{id}/symbol?node=&limit=&expand=` — one node's
+/// DESIGN §3 dossier (the node, its incident edges grouped by kind
+/// and direction, and the counts), answered with the shared counted
+/// envelope ([`codetopo_cli::dossier_value`]) plus `index_id`, so
+/// the HTTP answer is the CLI and MCP object under the same
+/// bounding: each edge group is capped at `limit` per group
+/// (default 20), the true totals are stated, and `expand=true`
+/// returns the complete dossier.
 async fn symbol(
     State(state): State<AppState>,
     Extension(key): Extension<KeyId>,
@@ -1109,26 +1113,19 @@ async fn symbol(
     RawQuery(raw_query): RawQuery,
     Query(query): Query<ClosureQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    // The dossier route declares only `node` (the OpenAPI contract);
-    // the closure struct it reuses for decoding also carries
-    // `expand`/`limit`, which this route never honoured — refusing
-    // them is the point of the check, not an accident of the struct.
-    reject_unknown_params(raw_query.as_deref(), "/symbol", &["node"])?;
+    // The route declares `node` plus the closure pair (the OpenAPI
+    // contract); the values are validated by the closure routes'
+    // own parser, so a bad `limit`/`expand` is the same
+    // `invalid_param` here as there.
+    reject_unknown_params(raw_query.as_deref(), "/symbol", &CLOSURE_PARAMS)?;
     enforce_tenancy(&state, &index_id, &key)?;
-    let node_id = query
-        .node
-        .as_deref()
-        .map(str::trim)
-        .filter(|raw| !raw.is_empty())
-        .ok_or_else(|| ApiError::missing_param("node"))?
-        .to_string();
+    let params = closure_params(&query)?;
     let db = state.db_path(&index_id);
     let graph = load_graph_blocking(&db, &index_id)?;
     let dossier = graph
-        .dossier(&node_id)
-        .ok_or_else(|| ApiError::unknown_node(&node_id))?;
-    let mut value = serde_json::to_value(&dossier)
-        .map_err(|err| ApiError::internal(format!("dossier does not serialize: {err}")))?;
+        .dossier(&params.node)
+        .ok_or_else(|| ApiError::unknown_node(&params.node))?;
+    let mut value = codetopo_cli::dossier_value(&dossier, params.limit, params.expand);
     value["index_id"] = json!(index_id);
     Ok(Json(value))
 }
@@ -1613,12 +1610,14 @@ async fn search(
     };
     let db = state.db_path(&index_id);
     let graph = load_graph_blocking(&db, &index_id)?;
-    let hits = graph.search_symbols(&q, limit);
+    // The counted search: `total` is the true match count, never the
+    // post-truncation count (CODE_SCHEMA §6).
+    let counted = graph.search_symbols_counted(&q, limit);
     Ok(Json(json!({
         "index_id": index_id,
         "query": q,
-        "total": hits.len(),
-        "results": hits,
+        "total": counted.total,
+        "results": counted.hits,
     })))
 }
 

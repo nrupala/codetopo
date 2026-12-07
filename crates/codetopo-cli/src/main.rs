@@ -9,10 +9,10 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use codetopo_cli::{
-    default_package_name, describe_schema, index_repo, load_graph_from_db, node_kind_name,
-    print_diagnostics, print_diagnostics_json, print_id_list, print_id_list_json, print_stats,
-    print_stats_json, render_path, require_node, resolve_hmac_key, restore_snapshot, snapshot_db,
-    verify_db, verify_proof_file,
+    bound_dossier, default_package_name, describe_schema, dossier_value, index_repo,
+    load_graph_from_db, node_kind_name, print_diagnostics, print_diagnostics_json, print_id_list,
+    print_id_list_json, print_stats, print_stats_json, render_path, require_node, resolve_hmac_key,
+    restore_snapshot, snapshot_db, verify_db, verify_proof_file,
 };
 
 #[derive(Parser)]
@@ -36,7 +36,7 @@ enum Commands {
         #[arg(long)]
         db: PathBuf,
         /// Fallback package name for symbol ids (default: file stem of
-        /// <repo>). Files under a Cargo.toml / package.json manifest
+        /// `<repo>`). Files under a Cargo.toml / package.json manifest
         /// belong to that manifest's package instead.
         #[arg(long)]
         package: Option<String>,
@@ -276,11 +276,20 @@ enum Commands {
         json: bool,
     },
     /// One symbol in full: the node, its incident edges grouped by kind
-    /// and direction, and the counts (the DESIGN §3 dossier).
+    /// and direction, and the counts (the DESIGN §3 dossier). Edge
+    /// groups are bounded to --limit entries per group with every
+    /// total stated; --expand returns the complete dossier.
     Symbol {
         id: String,
         #[arg(long)]
         db: PathBuf,
+        /// Maximum edges returned per kind group (default 20); the
+        /// response always states the true totals.
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        /// Return every incident edge, unbounded.
+        #[arg(long)]
+        expand: bool,
         #[arg(long)]
         json: bool,
     },
@@ -292,6 +301,9 @@ enum Commands {
         db: PathBuf,
         #[arg(long, default_value_t = 20)]
         limit: usize,
+        /// Return every match, not just the top --limit.
+        #[arg(long)]
+        expand: bool,
         #[arg(long)]
         json: bool,
     },
@@ -339,9 +351,82 @@ enum Commands {
         #[arg(long)]
         allow_unverified: bool,
     },
+    /// Local ship-evidence diagnostics: show the diagnostics state, or
+    /// export the troubleshooting bundle. Everything stays on this
+    /// machine — the program sends nothing.
+    Diag {
+        #[command(subcommand)]
+        action: DiagAction,
+    },
 }
 
-fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
+/// Subcommands for `codetopo diag`.
+#[derive(Subcommand)]
+enum DiagAction {
+    /// Print the local diagnostics summary: where the diagnostics
+    /// directory is, the log, and the crash records on file.
+    Show,
+    /// Write ONE bundle archive holding the log tail, the crash
+    /// records and the app state, and print its path.
+    ///
+    /// The program sends nothing. To report a problem, attach the
+    /// resulting file to an email to info@aimlds.org from your own
+    /// mail app.
+    Bundle {
+        /// Output path for the archive (default: a timestamped name
+        /// in the diagnostics bundles directory).
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+}
+
+/// The clap-resolved subcommand path, for the diagnostics log line.
+/// Names only — never argument values.
+fn command_name(cmd: &Commands) -> &'static str {
+    match cmd {
+        Commands::Index { .. } => "index",
+        Commands::Descendants { .. } => "descendants",
+        Commands::Ancestors { .. } => "ancestors",
+        Commands::BlastRadius { .. } => "blast-radius",
+        Commands::Path { .. } => "path",
+        Commands::Rank { .. } => "rank",
+        Commands::DiagnoseHotspot { .. } => "diagnose-hotspot",
+        Commands::Metrics { .. } => "metrics",
+        Commands::Communities { .. } => "communities",
+        Commands::TopoSort { .. } => "toposort",
+        Commands::History { .. } => "history",
+        Commands::Diff { .. } => "diff",
+        Commands::Stats { .. } => "stats",
+        Commands::Render { .. } => "render",
+        Commands::Verify { .. } => "verify",
+        Commands::Diagnostics { .. } => "diagnostics",
+        Commands::Neighborhood { .. } => "neighborhood",
+        Commands::Symbol { .. } => "symbol",
+        Commands::Search { .. } => "search",
+        Commands::Schema { .. } => "schema",
+        Commands::Snapshot { .. } => "snapshot",
+        Commands::Restore { .. } => "restore",
+        Commands::VerifyProof { .. } => "verify-proof",
+        Commands::Diag { action } => match action {
+            DiagAction::Show => "diag show",
+            DiagAction::Bundle { .. } => "diag bundle",
+        },
+    }
+}
+
+fn diag_crash_count(dir: &codetopo_cli::diag::DiagDir) -> u64 {
+    std::fs::read_dir(dir.crash_records())
+        .map(|rd| rd.filter_map(|e| e.ok()).count() as u64)
+        .unwrap_or(0)
+}
+
+fn diag_log_bytes(dir: &codetopo_cli::diag::DiagDir) -> u64 {
+    std::fs::metadata(dir.log_path("codetopo"))
+        .map(|m| m.len())
+        .unwrap_or(0)
+}
+
+fn run(cli: Cli, dir: &codetopo_cli::diag::DiagDir) -> Result<(), codetopo_cli::CliError> {
     match cli.command {
         Commands::Index {
             repo,
@@ -872,7 +957,13 @@ fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
                 }
             }
         }
-        Commands::Symbol { id, db, json } => {
+        Commands::Symbol {
+            id,
+            db,
+            limit,
+            expand,
+            json,
+        } => {
             let graph = load_graph_from_db(&db)?;
             let dossier = graph
                 .dossier(&id)
@@ -881,9 +972,14 @@ fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
             if json {
                 println!(
                     "{}",
-                    serde_json::to_string_pretty(&dossier).expect("dossier serializes")
+                    serde_json::to_string_pretty(&dossier_value(&dossier, limit, expand))
+                        .expect("dossier serializes")
                 );
             } else {
+                let bounded = bound_dossier(
+                    &dossier,
+                    if expand { usize::MAX } else { limit },
+                );
                 println!("{} ({})", node.label, node_kind_name(node.kind));
                 println!("id: {}", node.id);
                 if !node.loc.file.is_empty() {
@@ -908,7 +1004,7 @@ fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
                     }
                 }
                 println!("outgoing: {}", dossier.outgoing_count);
-                for (kind, edges) in &dossier.outgoing {
+                for (kind, edges) in &bounded.outgoing {
                     for e in edges {
                         match e.line {
                             Some(line) => println!("  {kind} -> {} (line {line})", e.to),
@@ -917,7 +1013,7 @@ fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
                     }
                 }
                 println!("incoming: {}", dossier.incoming_count);
-                for (kind, edges) in &dossier.incoming {
+                for (kind, edges) in &bounded.incoming {
                     for e in edges {
                         match e.line {
                             Some(line) => println!("  {kind} <- {} (line {line})", e.from),
@@ -925,30 +1021,79 @@ fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
                         }
                     }
                 }
+                if !expand && bounded.truncated {
+                    let total = dossier.outgoing_count + dossier.incoming_count;
+                    let mut cut: Vec<String> = Vec::new();
+                    for (kind, edges) in &bounded.outgoing {
+                        let group_total = bounded.outgoing_totals[kind];
+                        if edges.len() < group_total {
+                            cut.push(format!(
+                                "outgoing {kind} {} of {group_total}",
+                                edges.len()
+                            ));
+                        }
+                    }
+                    for (kind, edges) in &bounded.incoming {
+                        let group_total = bounded.incoming_totals[kind];
+                        if edges.len() < group_total {
+                            cut.push(format!(
+                                "incoming {kind} {} of {group_total}",
+                                edges.len()
+                            ));
+                        }
+                    }
+                    println!(
+                        "showing {} of {total} edges (limit {limit} per group; truncated: {}) — use --expand for the full dossier",
+                        bounded.shown,
+                        cut.join(", ")
+                    );
+                }
             }
         }
         Commands::Search {
             query,
             db,
             limit,
+            expand,
             json,
         } => {
             let graph = load_graph_from_db(&db)?;
-            let hits = graph.search_symbols(&query, limit);
+            let counted = graph.search_symbols_counted(
+                &query,
+                if expand { usize::MAX } else { limit },
+            );
+            let truncated = !expand && counted.total > counted.hits.len();
             if json {
                 println!(
                     "{}",
-                    serde_json::json!({"query": query, "total": hits.len(), "results": hits})
+                    serde_json::json!({
+                        "query": query,
+                        "total": counted.total,
+                        "limit": limit,
+                        "truncated": truncated,
+                        "expand": expand,
+                        "results": counted.hits,
+                    })
                 );
             } else {
-                println!("{} result(s) for '{query}'", hits.len());
-                for n in hits {
+                println!(
+                    "{} result(s) of {} for '{query}'",
+                    counted.hits.len(),
+                    counted.total
+                );
+                for n in &counted.hits {
                     println!(
                         "{}  ({}, {}:{})",
                         n.id,
                         node_kind_name(n.kind),
                         n.loc.file,
                         n.loc.line
+                    );
+                }
+                if truncated {
+                    println!(
+                        "(truncated at limit {limit}; use --expand for all {} matches)",
+                        counted.total
                     );
                 }
             }
@@ -999,13 +1144,63 @@ fn run(cli: Cli) -> Result<(), codetopo_cli::CliError> {
             let key = resolve_hmac_key(hmac_key.as_deref());
             verify_proof_file(&snapshot, key.as_deref(), allow_unverified)?;
         }
+        Commands::Diag { action } => match action {
+            DiagAction::Show => {
+                print!("{}", codetopo_cli::diag::render_show(dir, "codetopo"));
+            }
+            DiagAction::Bundle { out } => {
+                let _ = dir.ensure();
+                let secs = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let out_path = match out {
+                    Some(p) => p,
+                    None => dir.bundles().join(format!("codetopo-bundle-{secs}.tar.gz")),
+                };
+                let state = serde_json::json!({
+                    "surface": "codetopo",
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "crash_count": diag_crash_count(dir),
+                    "log_bytes": diag_log_bytes(dir),
+                });
+                codetopo_cli::diag::collect_bundle(dir, "codetopo", &state, &out_path)?;
+                println!("bundle: {}", out_path.display());
+                println!(
+                    "send: attach this file to an email to info@aimlds.org (the program sends nothing)"
+                );
+            }
+        },
     }
     Ok(())
 }
 
 fn main() {
+    // The panic hook goes in before anything else: a crash anywhere
+    // below must leave its record.
+    let prev = std::panic::take_hook();
+    let dir = codetopo_cli::diag::diag_dir();
+    codetopo_cli::diag::install_panic_hook(dir.clone(), "codetopo", prev);
+
     let cli = Cli::parse();
-    if let Err(e) = run(cli) {
+    let started = std::time::Instant::now();
+    let name = command_name(&cli.command);
+    let result = run(cli, &dir);
+
+    let ms = started.elapsed().as_millis().to_string();
+    let outcome = if result.is_ok() { "ok" } else { "error" };
+    codetopo_cli::diag::log_line(
+        &dir,
+        "codetopo",
+        &[
+            ("cmd", name),
+            ("outcome", outcome),
+            ("duration_ms", &ms),
+            ("version", env!("CARGO_PKG_VERSION")),
+        ],
+    );
+
+    if let Err(e) = result {
         eprintln!("codetopo: error: {e}");
         std::process::exit(e.exit_code());
     }

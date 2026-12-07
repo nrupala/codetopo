@@ -21,6 +21,12 @@
 //!    `401`, is not metered.
 //! 5. Run the inner service.
 //! 6. Measure the response body and append exactly one metering record.
+//! 7. Emit exactly one operational log line (see [`crate::reqlog`]) and
+//!    mark the response [`reqlog::RequestLogged`] so the outer layer
+//!    stays silent. Steps 1–4 exits emit their line too: a rejection
+//!    is an operational fact, and the line is how it reaches the
+//!    journal. The line carries the verified key's fingerprint and
+//!    plan, never the raw `key_id` and never the secret.
 //!
 //! A rejected request (step 1 or 2) is answered `401` and is *not* metered. See
 //! the deviation note in [`crate::metering`].
@@ -29,7 +35,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use axum::body::Body;
-use axum::extract::{Request, State};
+use axum::extract::{MatchedPath, Request, State};
 use axum::http::header::{AUTHORIZATION, CONTENT_LENGTH};
 use axum::http::HeaderValue;
 use axum::middleware::Next;
@@ -39,8 +45,9 @@ use axum::Router;
 use crate::error::ApiError;
 use crate::keys::{parse_bearer, KeyStore};
 use crate::metering::Metering;
+use crate::reqlog;
 
-/// The authenticated `key_id`, attached to the request by [`auth_and_meter`].
+/// The authenticated `key_id`, attached to the request by `auth_and_meter`.
 ///
 /// Handlers read this to attribute work to a key. The secret is not reachable
 /// from here, and neither is any other caller's identity.
@@ -61,7 +68,7 @@ impl std::fmt::Display for KeyId {
 }
 
 /// The authenticated key's plan, attached beside [`KeyId`] by
-/// [`auth_and_meter`].
+/// `auth_and_meter`.
 ///
 /// A plan is a provisioning fact, not a secret. Handlers read it to
 /// gate the host-local `repo_path` mode to
@@ -98,12 +105,26 @@ pub const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 pub struct AuthMetering {
     keys: Arc<KeyStore>,
     metering: Arc<Metering>,
+    sink: reqlog::LogSink,
 }
 
 impl AuthMetering {
-    /// Binds a key store and a metering log to one layer.
+    /// Binds a key store and a metering log to one layer. The log sink
+    /// defaults to stderr; [`AuthMetering::with_sink`] replaces it.
     pub fn new(keys: Arc<KeyStore>, metering: Arc<Metering>) -> Self {
-        AuthMetering { keys, metering }
+        AuthMetering {
+            keys,
+            metering,
+            sink: reqlog::LogSink::stderr(),
+        }
+    }
+
+    /// Replaces the per-request log sink. Production keeps the stderr
+    /// sink; tests pass a capturing sink so they can assert on exactly
+    /// the lines emitted.
+    pub fn with_sink(mut self, sink: reqlog::LogSink) -> Self {
+        self.sink = sink;
+        self
     }
 }
 
@@ -131,6 +152,15 @@ async fn auth_and_meter(
     let started = SystemTime::now();
     let method = request.method().as_str().to_string();
     let path = request.uri().path().to_string();
+    // The matched-route pattern for the log line, captured before the
+    // request moves on: routing has already matched on this surface,
+    // so the pattern is in the extensions. Absent only when no route
+    // matched, where the path (never a query string) is the fallback.
+    let route = request
+        .extensions()
+        .get::<MatchedPath>()
+        .map(|matched| matched.as_str().to_string())
+        .unwrap_or_else(|| path.clone());
 
     let presented = parse_bearer(
         request
@@ -139,11 +169,11 @@ async fn auth_and_meter(
             .and_then(|value| value.to_str().ok()),
     );
     let Some((key_id, secret)) = presented else {
-        return unauthorized();
+        return finish(&auth, &method, &route, started, None, unauthorized());
     };
     let verified = match auth.keys.verify(key_id, secret) {
         Ok(verified) => verified,
-        Err(_) => return unauthorized(),
+        Err(_) => return finish(&auth, &method, &route, started, None, unauthorized()),
     };
     request
         .extensions_mut()
@@ -171,14 +201,21 @@ async fn auth_and_meter(
                 .query_count_reaches(&verified.key_id, &month, max_queries)
             {
                 let used = auth.metering.usage_in_month(&verified.key_id, &month).queries;
-                return ApiError::query_quota(&verified.plan, max_queries, used, &month)
-                    .into_response();
+                return finish(
+                    &auth,
+                    &method,
+                    &route,
+                    started,
+                    Some((&verified.key_id, &verified.plan)),
+                    ApiError::query_quota(&verified.plan, max_queries, used, &month)
+                        .into_response(),
+                );
             }
         }
     }
 
     let response = next.run(request).await;
-    measure_and_meter(
+    let response = measure_and_meter(
         auth.metering.as_ref(),
         &verified.key_id,
         &verified.plan,
@@ -187,7 +224,55 @@ async fn auth_and_meter(
         response,
         started,
     )
-    .await
+    .await;
+    // The status is read from the final response: `measure_and_meter`
+    // can replace it (a body past the metering buffer cap becomes a
+    // 500), and the line must report the response actually served.
+    finish(
+        &auth,
+        &method,
+        &route,
+        started,
+        Some((&verified.key_id, &verified.plan)),
+        response,
+    )
+}
+
+/// Marks `response` as logged and emits the request's one operational
+/// line. Every exit of [`auth_and_meter`] returns through here, which
+/// is what makes the line exactly-one on this surface: served,
+/// rejected, and quota-refused requests alike. `identity` is
+/// `Some((key_id, plan))` for an authenticated request; the raw
+/// `key_id` is hashed inside [`reqlog::key_fp`] and never reaches the
+/// line, and an unauthenticated request logs no fingerprint at all —
+/// never a hash of whatever an unauthenticated caller presented.
+fn finish(
+    auth: &AuthMetering,
+    method: &str,
+    route: &str,
+    started: SystemTime,
+    identity: Option<(&str, &str)>,
+    mut response: Response,
+) -> Response {
+    let status = response.status();
+    response.extensions_mut().insert(reqlog::RequestLogged);
+    let duration_ms = started
+        .elapsed()
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let fp = identity.map(|(key_id, _)| reqlog::key_fp(key_id));
+    let ident = identity.map(|(_, plan)| reqlog::Identity {
+        key_fp: fp.as_deref().unwrap_or("-"),
+        plan,
+    });
+    auth.sink.emit(&reqlog::server_line(
+        method,
+        route,
+        status,
+        duration_ms,
+        ident.as_ref(),
+    ));
+    response
 }
 
 /// A single `401` for every authentication failure.

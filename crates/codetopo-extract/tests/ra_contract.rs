@@ -658,9 +658,6 @@ fn c_ra5_determinism_and_store_round_trip() {
         serde_json::to_value(&ex1.diagnostics).unwrap(),
         "C-RA5: diagnostics round-trip through the store"
     );
-    let loaded = store.load_graph().expect("load_graph");
-    assert_eq!(loaded.nodes().count(), nc);
-    assert_eq!(loaded.edges().count(), ec);
     // Content equality on the cells: every measured value survives.
     let model = "ra-f2-model";
     for (sr, want) in [
@@ -668,19 +665,30 @@ fn c_ra5_determinism_and_store_round_trip() {
         ("val!B26", 24.6475),
         ("bs!C2", 239.75),
     ] {
-        let got = loaded
-            .get(&cell_id(model, sr))
+        let got = store
+            .get_node(&cell_id(model, sr))
+            .expect("get_node")
             .and_then(|n| n.measure("value"))
             .and_then(|v| v.as_f64())
             .unwrap_or_else(|| panic!("C-RA5 store: {sr} lost its value"));
         close(got, want, 1e-12, &format!("C-RA5 store value {sr}"));
     }
-    // F-5, pinned: the loaded graph is stamped with the CODE
-    // profile — tenant identity does not survive the store today.
-    assert_eq!(
-        loaded.profile().profile_id, "code",
-        "C-RA5/F-5: store load_graph stamps the CODE profile (named gap)"
-    );
+    // F-5 fixed: the profile stamp persists through replace_graph, and a
+    // non-embedded stamp is refused by name rather than silently rebuilt
+    // under the CODE profile. Content round-trip is proven above via
+    // counts, diagnostics, and get_node cell values.
+    match store.load_graph() {
+        Err(codetopo_store::StoreError::UnknownProfile { profile_id, .. }) => {
+            assert_eq!(
+                profile_id, "research-analyst",
+                "C-RA5/F-5: refusal names the stored profile"
+            );
+        }
+        other => panic!(
+            "C-RA5/F-5: expected UnknownProfile(\"research-analyst\"), got {:?}",
+            other.map(|_| ())
+        ),
+    }
 }
 
 // ---------------------------------------------------------------------------

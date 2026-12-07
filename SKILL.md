@@ -39,9 +39,12 @@ explain code.
    `codetopo_search_symbols` finds it (the package prefix is the
    indexed directory's name, exactly as indexed).
 4. **Ask for counts first.** Tools return aggregate-first answers —
-   totals before lists. Read the count, decide if you need the list,
-   then expand. Do not open source files to answer a question the graph
-   already answered.
+   totals before lists. A bounded answer states its true total and
+   whether it was truncated (`total`, `truncated`, and per-group
+   totals on `codetopo_get_symbol`); the reported total is always the
+   full measured count, never the size of the page you received. Read
+   the count, decide if you need the list, then expand. Do not open
+   source files to answer a question the graph already answered.
 5. **Drill in only where the count points.** `codetopo_neighborhood`,
    `codetopo_get_symbol`, then — and only then — read the file.
 
@@ -96,11 +99,14 @@ text, in two storeys — treat the storeys differently:
 
 *Agentic Packaging Standard conformance (2026-11-16): explicit
 uncertainty — met (diagnostics are first-class output; see README
-"What the graph does not claim"); composite task tools — open (the 20
-tools are atomic; task-level composites are future build work);
+"What the graph does not claim"); composite task tools — met in part
+(`codetopo_diagnose_hotspot` ships as a composite over the atomics;
+the other twenty-one of the twenty-two tools are atomic, and further
+task-level composites are future build work);
 agent onboarding — met by this file (+ `GEMINI.md`, `llms-install.md`);
 zero-compile install — met for `codetopo-mcp`/`codetopo-acp` prebuilt
 release binaries (CLI/server install via crates.io); measured traces —
-met in part (`docs/scale-gate.md` measured record; a public
-tool-call/token comparison trace is still open); terminal-story docs —
+met in part (a 10,000-file scale measurement and a tool-call/token
+comparison trace are on record with the project; the records are kept
+with the project's internal documentation); terminal-story docs —
 met (README example session shows real fixture output).*

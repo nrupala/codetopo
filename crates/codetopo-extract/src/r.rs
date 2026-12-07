@@ -92,6 +92,7 @@ pub(crate) fn extract(
     };
     w.walk(tree.root_node());
     Ok(FileSymbols {
+        evidence: Vec::new(),
         package: package.to_string(),
         file: display_path(rel_path),
         module_id,
@@ -432,6 +433,7 @@ impl<'a> Walker<'a> {
             decisions,
             measures: Default::default(),
             loc_file: String::new(),
+            cfg: None,
             defines,
             refs,
             writes,

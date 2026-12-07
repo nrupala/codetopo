@@ -6,14 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # ENGLISH profile — accuracy statement
 
-This is the english profile's published accuracy statement. It is
-a conformance artifact: the profile's face
-(`profiles/english.profile.json`) quotes its headline figure, the
-fixture test (`crates/codetopo-core/tests/english_profile_fixture.rs`)
-pins the graph it was measured on, and any change to the parser
-pin or the fixture re-measures and updates this statement in the
-same PR. A change that moves a count moves this statement — that
-is the rule, not a courtesy.
+This is the english profile's published accuracy statement: the measured accuracy of the parser the profile is built on, on the fixture paragraph below. The profile itself (`profiles/english.profile.json`) quotes the headline figure.
 
 **Parser:** spaCy 3.8.18, model en_core_web_md 3.8.0 (pinned; the
 companion in `tools/english-ingest` refuses to run under any other
@@ -21,15 +14,9 @@ versions). **Method:** every non-punctuation dependency relation
 in the parse of the fixture paragraph (137) was checked by eye
 against the sentence as written. Borderline relations that
 preserve the true connectivity under a loose label were counted
-correct and are named below — the count is not padded either way.
+correct — the count is not padded either way.
 
-**Fixture:** DESIGN.md section 1 of this repository, seven
-sentences chosen for density (`crates/codetopo-core/tests/
-fixture-english/paragraph.md`). First measured 2026-11-19
-(ENGLISH-SPIKE-2026-11-19), when the paragraph was graphed by hand
-from this parser's output; the product fixture's ground floor is
-the companion's own output on the same text, verified
-triple-for-triple against that audited graph.
+**Fixture:** `crates/codetopo-core/tests/fixture-english/paragraph.md` — seven sentences chosen for the density and variety of their relations. First measured 2026-11-19.
 
 ## Score by sentence
 
@@ -67,17 +54,6 @@ triple-for-triple against that audited graph.
    mislabelled appositive. Meaning is recoverable by closure, but
    the relation as stated is wrong — and a graph that stores the
    stated relation stores the wrong one.
-
-## Borderline, counted correct, named here
-
-- S7 "typed entity schema": "typed" is read as a verb taking
-  "schema" as its object; the attachment is right, the framing is
-  not.
-- S7's pipeline "schema → surface → aggregation" is folded into
-  a tree whose labels are unreliable while the walkable chain
-  survives intact.
-- S1 "existing" is POS-tagged VERB; its relation (modifier of
-  "tool") is right.
 
 ## What the parser does not even attempt
 

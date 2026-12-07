@@ -197,7 +197,7 @@ impl Snapshot {
     /// [`Snapshot::to_graph`] with the refusal surfaced: a snapshot
     /// naming a profile this build cannot load is an error, never a
     /// silent read under the CODE dictionary. The embedded profiles
-    /// (CODE, ENGLISH) resolve here; a file-loaded profile (RA) is
+    /// (CODE, ENGLISH, SANSKRIT) resolve here; a file-loaded profile (RA) is
     /// its own surfaces' business and is refused like any unknown
     /// id — loudly, by name.
     pub fn to_graph_checked(&self) -> Result<Graph, String> {

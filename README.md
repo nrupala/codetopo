@@ -106,7 +106,7 @@ Maps code execution paths and dependencies. Use to statically analyze codebase s
 ## Example queries
 
 Against the fixture repository used in the project's own end-to-end
-verification (`docs/phase-2-verification.md`) — output shown is the real
+verification — output shown is the real
 output of the CLI:
 
 ```sh
@@ -200,18 +200,18 @@ curl -H "Authorization: Bearer $KEY" \
   "localhost:8080/v1/graphs/<uuid>/descendants?node=<node-id>&expand=true"
 ```
 
-Twenty-one endpoints under `/v1`, one index operation plus twenty
-read-only queries: `POST /v1/index`, `GET /v1/graphs/{id}/{descendants, ancestors,
+Twenty-two endpoints under `/v1`, one index operation, nineteen
+read-only graph queries, one graph ask, and the schema: `POST /v1/index`, `GET /v1/graphs/{id}/{descendants, ancestors,
 blast-radius, path, stats, verify, snapshot, neighborhood, symbol,
-search, diagnostics, rank, diagnose-hotspot, diff, metrics, history, communities, topo-sort, render}`, `GET /v1/schema`. Full contract in
+search, diagnostics, rank, diagnose-hotspot, diff, metrics, history, communities, topo-sort, render}`, `POST /v1/graphs/{id}/ask`, `GET /v1/schema`. Full contract in
 [`schemas/openapi.yaml`](schemas/openapi.yaml) (OpenAPI 3.1.0), env knobs
 (`CODETOPO_BIND`, `CODETOPO_DATA_DIR`, `CODETOPO_KEYS_FILE`,
 `CODETOPO_METERING_LOG`) documented in [`schemas/README.md`](schemas/README.md).
 
 ### MCP (`codetopo-mcp`)
 
-A stdio JSON-RPC server exposing the same handler layer as twenty-one
-tools — twenty atomic tools plus one composite. The atomic tools are
+A stdio JSON-RPC server exposing the same handler layer as twenty-two
+tools — twenty-one atomic tools plus one composite. The atomic tools are
 the sixteen query/integrity tools (`codetopo_index`, `codetopo_descendants`,
 `codetopo_ancestors`, `codetopo_blast_radius`, `codetopo_path`,
 `codetopo_stats`, `codetopo_verify`, `codetopo_snapshot`,
@@ -219,7 +219,8 @@ the sixteen query/integrity tools (`codetopo_index`, `codetopo_descendants`,
 `codetopo_metrics`, `codetopo_history`, `codetopo_communities`,
 `codetopo_topo_sort`, `codetopo_render`) plus discovery
 (`codetopo_search_symbols`, `codetopo_get_symbol`,
-`codetopo_neighborhood`, `codetopo_describe_schema`). The composite is
+`codetopo_neighborhood`, `codetopo_describe_schema`) plus the
+ship-evidence bundle export (`codetopo_diagnostics_bundle`). The composite is
 `codetopo_diagnose_hotspot`: a task-level hotspot diagnosis composed
 from the atomics (rank, blast radius, neighborhood, diagnostics) — it
 orchestrates and presents, and adds no measurement of its own. So an
@@ -342,15 +343,9 @@ across this product line: a hash-chained, append-only record, verified by
 - [`docs/english-profile.md`](docs/english-profile.md) — the ENGLISH document profile: measured grammar under labelled claims, and what it never claims
 - [`docs/english-accuracy.md`](docs/english-accuracy.md) — the ENGLISH profile's published accuracy statement (the parser audit behind its numbers)
 - [`docs/diagnostics.md`](docs/diagnostics.md) — the diagnostics story: what each surface logs, what a failure leaves behind, the bundle state, and how to send evidence to AIMLDS
-- [`docs/protocol-proof.md`](docs/protocol-proof.md) — MCP/ACP conformance evidence: strict stdio clients + official-schema validation
-- [`docs/scale-gate.md`](docs/scale-gate.md) — the 10,000-file scale gate and its measured record
+- [`docs/proof-guide.md`](docs/proof-guide.md) — proofs: what a snapshot's proof certificate is, and how to verify one
 - [`Dockerfile`](Dockerfile) + [`docker-compose.yml`](docker-compose.yml) — self-hosted container: the HTTP API over your own indexes
-- [`docs/phase-2-design.md`](docs/phase-2-design.md) — API design: endpoints, auth, metering, aggregate-first discipline
-- [`docs/phase-2-verification.md`](docs/phase-2-verification.md) — end-to-end verification report (fixture numbers above come from here)
-- [`docs/phase-3-acp-design.md`](docs/phase-3-acp-design.md) — ACP agent design: wire protocol, intent routing, read-only guarantee
-- [`docs/phase-3-acp-verification.md`](docs/phase-3-acp-verification.md) — ACP verification report
-- [`docs/quickstart-verification.md`](docs/quickstart-verification.md) — clean-machine verification of the quickstart and example queries above
-- [`schemas/README.md`](schemas/README.md) — the two agent-facing contracts and where the spec departs from the design doc
+- [`schemas/README.md`](schemas/README.md) — the two agent-facing contracts: endpoints, error codes, and server/bridge configuration
 - [`CODE_SCHEMA.md`](CODE_SCHEMA.md) — the graph schema (§6 sets the aggregate-first rule)
 
 ## Privacy Policy

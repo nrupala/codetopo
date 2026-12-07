@@ -1,0 +1,8 @@
+# The sanskrit profile's accuracy statement
+# (docs/sanskrit-accuracy.md) is a measurement OF THIS CHAIN.
+# The companion refuses to run under any other vidyut
+# version — see sanskrit_ingest.py.
+vidyut==0.4.0
+# The kosha (lexicon) data is NOT installed by this file and
+# never ships with the companion: its directory is passed at
+# run time with --kosha-dir.

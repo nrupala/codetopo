@@ -662,6 +662,7 @@ mod tests {
             decisions: None,
             measures: Default::default(),
             loc_file: String::new(),
+            cfg: None,
         }
     }
 
@@ -673,6 +674,7 @@ mod tests {
         calls: Vec<RawCall>,
     ) -> FileSymbols {
         FileSymbols {
+            evidence: Vec::new(),
             package: package.to_string(),
             file: file.to_string(),
             module_id: module.to_string(),

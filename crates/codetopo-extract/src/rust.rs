@@ -16,7 +16,7 @@ use std::path::{Component, Path};
 
 use tree_sitter::{Node, Parser};
 
-use codetopo_core::emit::{FileSymbols, RawCall, RawHeritage, RawImport, RawSymbol};
+use codetopo_core::emit::{FileSymbols, RawCall, RawEvidence, RawHeritage, RawImport, RawSymbol};
 use codetopo_core::schema::{EdgeKind, NodeKind};
 
 use crate::{children, display_path, line_of, measured_fields, text_of, ExtractError};
@@ -51,6 +51,7 @@ pub(crate) fn extract(
         imports: Vec::new(),
         calls: Vec::new(),
         heritage: Vec::new(),
+        evidence: Vec::new(),
     };
     for child in children(tree.root_node()) {
         w.walk(child);
@@ -63,11 +64,64 @@ pub(crate) fn extract(
         imports: w.imports,
         calls: w.calls,
         heritage: w.heritage,
+        evidence: w.evidence,
     })
 }
 
 /// `src/net.rs` → `{pkg}::net`; `src/lib.rs`/`src/mod.rs` → parent;
 /// `src/main.rs` → `{pkg}::main`; `src/a/b.rs` → `{pkg}::a::b`.
+/// The combined `#[cfg(...)]` predicate gating an item, or `None`
+/// when the item carries no plain cfg attribute. Attribute items sit
+/// immediately before the item in its parent; the scan walks previous
+/// siblings across attributes and comments and stops at the first
+/// other node. Stacked cfg attributes combine with ` && ` (all of
+/// them must hold for the item to compile), sorted and deduped so
+/// the combined text is a canonical form of the predicate set.
+/// `#[cfg_attr]` is not a
+/// plain cfg and is not read — a definition gated only by cfg_attr
+/// reports no predicate, so a multiplicity involving it stays
+/// unclassified rather than classified on partial evidence.
+fn cfg_predicate(node: Node, src: &[u8]) -> Option<String> {
+    let mut preds: Vec<String> = Vec::new();
+    let mut cur = node.prev_sibling();
+    while let Some(sib) = cur {
+        match sib.kind() {
+            "attribute_item" => {
+                if let Some(text) = text_of(sib, src) {
+                    if let Some(pred) = parse_cfg_attr(text) {
+                        preds.push(pred);
+                    }
+                }
+            }
+            "line_comment" | "block_comment" => {}
+            _ => break,
+        }
+        cur = sib.prev_sibling();
+    }
+    if preds.is_empty() {
+        None
+    } else {
+        // Canonical form: source order and repetition must not
+        // matter — two definitions gated by the same predicate SET
+        // carry the same predicate text, so the builder's equality
+        // check reads the set, not the spelling.
+        preds.sort();
+        preds.dedup();
+        Some(preds.join(" && "))
+    }
+}
+
+/// Parse one attribute item's text as a plain cfg attribute:
+/// `#[cfg(unix)]` → `unix`, `#[cfg(target_os = "linux")]` →
+/// `target_os = "linux"` (whitespace collapsed). Any other attribute
+/// yields `None`.
+fn parse_cfg_attr(text: &str) -> Option<String> {
+    let inner = text.trim().strip_prefix("#[")?.strip_suffix(']')?.trim();
+    let rest = inner.strip_prefix("cfg")?.trim_start();
+    let pred = rest.strip_prefix('(')?.strip_suffix(')')?;
+    Some(pred.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
 fn module_id_for(pkg: &str, rel_path: &Path) -> String {
     let mut comps: Vec<String> = rel_path
         .components()
@@ -126,6 +180,11 @@ struct Walker<'a> {
     imports: Vec<RawImport>,
     calls: Vec<RawCall>,
     heritage: Vec<RawHeritage>,
+    /// Declared type evidence (cycle 10): let annotations, let
+    /// initializer callees, and struct field types — the builder's
+    /// receiver tiers read these. Declarations only; the extractor
+    /// never infers a type it did not read.
+    evidence: Vec<RawEvidence>,
 }
 
 fn field_text(node: Node, field: &str, src: &[u8]) -> Option<String> {
@@ -217,7 +276,50 @@ impl<'a> Walker<'a> {
                     );
                 }
             }
-            "struct_item" | "enum_item" | "union_item" => {
+            "struct_item" => {
+                if let Some(name) = field_text(node, "name", self.src) {
+                    // Field evidence (cycle 10): each named field's
+                    // declared type, keyed by the struct's own id —
+                    // computed exactly as `begin_symbol` will.
+                    let mut p = self.path.clone();
+                    p.push(name.clone());
+                    let type_id = format!("{}::{}", self.module_id, p.join("::"));
+                    if let Some(body) = node.child_by_field_name("body") {
+                        // The body field IS the field_declaration_list.
+                        for fd in children(body) {
+                            if fd.kind() != "field_declaration" {
+                                continue;
+                            }
+                            if let (Some(fname), Some(ftype)) = (
+                                field_text(fd, "name", self.src),
+                                field_text(fd, "type", self.src),
+                            ) {
+                                self.evidence.push(RawEvidence::FieldType {
+                                    type_id: type_id.clone(),
+                                    name: fname,
+                                    type_name: ftype,
+                                });
+                            }
+                        }
+                    }
+                    let body = node.child_by_field_name("body");
+                    let refs = self.body_refs(body);
+                    self.emit_symbol(
+                        stack,
+                        NodeKind::Class,
+                        &name,
+                        node,
+                        vec![],
+                        refs,
+                        vec![],
+                        body,
+                        false,
+                    );
+                } else {
+                    self.push_children(stack, node);
+                }
+            }
+            "enum_item" | "union_item" => {
                 if let Some(name) = field_text(node, "name", self.src) {
                     let body = node.child_by_field_name("body");
                     let refs = self.body_refs(body);
@@ -327,6 +429,10 @@ impl<'a> Walker<'a> {
                 }
             }
             "use_declaration" => self.handle_use(node),
+            "let_declaration" => {
+                self.handle_let_evidence(node);
+                self.push_children(stack, node);
+            }
             "call_expression" => {
                 self.handle_call(node);
                 self.push_children(stack, node);
@@ -396,6 +502,7 @@ impl<'a> Walker<'a> {
             decisions,
             measures: Default::default(),
             loc_file: String::new(),
+            cfg: cfg_predicate(node, self.src),
         });
         self.enclosing.push(id);
         let saved = self.in_assoc;
@@ -656,6 +763,102 @@ impl<'a> Walker<'a> {
                 .child_by_field_name("name")
                 .and_then(|c| self.base_type_name(c)),
             _ => text_of(node, self.src).map(|s| s.trim().to_string()),
+        }
+    }
+
+    /// Let evidence (cycle 10): record what a `let` DECLares about
+    /// its binding's type — an explicit annotation, or the
+    /// initializer's callee (whose declared return type the
+    /// builder reads). Only a plain identifier pattern binds a
+    /// single name; destructuring binds several and is skipped.
+    /// The initializer must be a single call, optionally under the
+    /// `?` operator or one trailing `.unwrap()` / `.expect(…)`
+    /// adapter; anything else (a chain, a struct literal, another
+    /// expression) declares nothing the builder may use.
+    fn handle_let_evidence(&mut self, node: Node) {
+        let Some(from_id) = self.enclosing.last().cloned() else {
+            return;
+        };
+        let Some(pat) = node.child_by_field_name("pattern") else {
+            return;
+        };
+        let pat = if pat.kind() == "mut_pattern" {
+            match children(pat).into_iter().next() {
+                Some(inner) => inner,
+                None => return,
+            }
+        } else {
+            pat
+        };
+        if pat.kind() != "identifier" {
+            return;
+        }
+        let Some(name) = text_of(pat, self.src).map(|s| s.to_string()) else {
+            return;
+        };
+        if let Some(ty) = node.child_by_field_name("type") {
+            if let Some(t) = text_of(ty, self.src) {
+                self.evidence.push(RawEvidence::LocalType {
+                    from_id,
+                    name,
+                    type_name: t.trim().to_string(),
+                });
+            }
+            return;
+        }
+        let Some(value) = node.child_by_field_name("value") else {
+            return;
+        };
+        // Unwrap one `?`: the operand is the call.
+        let (call, unwrap) = if value.kind() == "try_expression" {
+            match children(value).into_iter().next() {
+                Some(inner) if inner.kind() == "call_expression" => (inner, true),
+                _ => return,
+            }
+        } else if value.kind() == "call_expression" {
+            (value, false)
+        } else {
+            return;
+        };
+        let Some(fun) = call.child_by_field_name("function") else {
+            return;
+        };
+        if fun.kind() == "field_expression" {
+            // A method-call initializer: the callee is the dotted
+            // name as recorded — unless the call is one trailing
+            // `.unwrap()` / `.expect(…)` adapter over an inner call,
+            // in which case the callee is the inner call and the
+            // adapter unwraps.
+            let field = field_text(fun, "field", self.src).unwrap_or_default();
+            if field == "unwrap" || field == "expect" {
+                if let Some(inner_expr) = fun.child_by_field_name("value") {
+                    if inner_expr.kind() == "call_expression" {
+                        if let Some(inner_fun) = inner_expr.child_by_field_name("function") {
+                            if let Some(t) = text_of(inner_fun, self.src).map(str::trim) {
+                                if !t.is_empty() {
+                                    self.evidence.push(RawEvidence::LetCall {
+                                        from_id,
+                                        name,
+                                        callee: t.to_string(),
+                                        unwrap: true,
+                                    });
+                                }
+                            }
+                        }
+                        return;
+                    }
+                }
+            }
+        }
+        if let Some(t) = text_of(fun, self.src).map(str::trim) {
+            if !t.is_empty() {
+                self.evidence.push(RawEvidence::LetCall {
+                    from_id,
+                    name,
+                    callee: t.to_string(),
+                    unwrap,
+                });
+            }
         }
     }
 
@@ -1028,6 +1231,34 @@ type Count = u32;
     }
 
     #[test]
+    fn rust_cfg_predicates_are_measured() {
+        let src = "#[cfg(unix)]\npub fn seal() {}\n\n#[cfg(windows)]\npub fn seal() {}\n\npub fn plain() {}\n\n#[derive(Debug)]\n#[cfg(target_os = \"linux\")]\npub fn gated() {}\n\n#[cfg_attr(test, derive(Debug))]\npub fn attr_only() {}\n";
+        let fs = extract_file("mycrate", Path::new("src/seal.rs"), src).unwrap();
+        let seals: Vec<&RawSymbol> = fs
+            .symbols
+            .iter()
+            .filter(|s| s.label == "seal")
+            .collect();
+        assert_eq!(seals.len(), 2, "both cfg variants are extracted");
+        assert_eq!(seals[0].cfg.as_deref(), Some("unix"));
+        assert_eq!(seals[1].cfg.as_deref(), Some("windows"));
+        let plain = fs.symbols.iter().find(|s| s.label == "plain").expect("plain fn");
+        assert_eq!(plain.cfg, None, "an ungated fn carries no predicate");
+        let gated = fs.symbols.iter().find(|s| s.label == "gated").expect("gated fn");
+        assert_eq!(
+            gated.cfg.as_deref(),
+            Some("target_os = \"linux\""),
+            "a cfg behind another attribute is still found"
+        );
+        let attr_only = fs
+            .symbols
+            .iter()
+            .find(|s| s.label == "attr_only")
+            .expect("cfg_attr fn");
+        assert_eq!(attr_only.cfg, None, "cfg_attr is not a plain cfg");
+    }
+
+    #[test]
     fn rust_imports() {
         let fs = extract_file("mycrate", Path::new("src/client.rs"), SRC).unwrap();
         assert_eq!(fs.imports.len(), 2);
@@ -1297,6 +1528,76 @@ pub const LIMIT: u32 = 100;
         assert_eq!((limit.line, limit.end_line), (43, Some(43)), "const span");
         assert_eq!(limit.signature.as_deref(), Some("pub const LIMIT: u32"));
         assert_eq!(limit.decisions, None);
+    }
+
+    #[test]
+    fn rust_evidence_let_annotation_and_calls() {
+        let src = r#"pub fn run(p: &Path) -> u32 {
+    let store: Store = Store::open(p).unwrap();
+    let graph = store.load_graph()?;
+    let plain = Store::open(p);
+    let (a, b) = pair();
+    graph.count()
+}
+"#;
+        let fs = extract_file("mycrate", Path::new("src/m.rs"), src).unwrap();
+        let ev = &fs.evidence;
+        assert!(
+            ev.iter().any(|e| matches!(e, RawEvidence::LocalType { from_id, name, type_name, .. }
+                if from_id == "mycrate::m::run" && name == "store" && type_name == "Store")),
+            "let annotation evidence: {ev:?}"
+        );
+        assert!(
+            ev.iter().any(|e| matches!(e, RawEvidence::LetCall { from_id, name, callee, unwrap, .. }
+                if from_id == "mycrate::m::run" && name == "graph" && callee == "store.load_graph" && *unwrap)),
+            "let return evidence with ?: {ev:?}"
+        );
+        assert!(
+            ev.iter().any(|e| matches!(e, RawEvidence::LetCall { name, callee, unwrap, .. }
+                if name == "plain" && callee == "Store::open" && !*unwrap)),
+            "plain let call evidence: {ev:?}"
+        );
+        assert!(
+            !ev.iter().any(|e| matches!(e, RawEvidence::LocalType { name, .. } | RawEvidence::LetCall { name, .. } if name == "a" || name == "b")),
+            "destructuring binds no single-name evidence: {ev:?}"
+        );
+    }
+
+    #[test]
+    fn rust_evidence_unwrap_adapter_and_struct_fields() {
+        let src = r#"pub struct Svc {
+    store: Store,
+    count: u32,
+}
+
+pub fn run(p: &Path) {
+    let s = Store::open(p).unwrap();
+    let t = Store::open(p).expect("open");
+    s.count();
+}
+"#;
+        let fs = extract_file("mycrate", Path::new("src/m.rs"), src).unwrap();
+        let ev = &fs.evidence;
+        assert!(
+            ev.iter().any(|e| matches!(e, RawEvidence::FieldType { type_id, name, type_name, .. }
+                if type_id == "mycrate::m::Svc" && name == "store" && type_name == "Store")),
+            "field evidence: {ev:?}"
+        );
+        assert!(
+            ev.iter().any(|e| matches!(e, RawEvidence::FieldType { name, type_name, .. }
+                if name == "count" && type_name == "u32")),
+            "field evidence (primitive): {ev:?}"
+        );
+        assert!(
+            ev.iter().any(|e| matches!(e, RawEvidence::LetCall { name, callee, unwrap, .. }
+                if name == "s" && callee == "Store::open" && *unwrap)),
+            "unwrap adapter evidence: {ev:?}"
+        );
+        assert!(
+            ev.iter().any(|e| matches!(e, RawEvidence::LetCall { name, callee, unwrap, .. }
+                if name == "t" && callee == "Store::open" && *unwrap)),
+            "expect adapter evidence: {ev:?}"
+        );
     }
 
     #[test]

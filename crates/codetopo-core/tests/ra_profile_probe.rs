@@ -63,6 +63,7 @@ fn sym(id: &str, kind: &str, line: u32, measures: &[(&str, Value)]) -> RawSymbol
         decisions: None,
         measures: m,
         loc_file: String::new(),
+        cfg: None,
     }
 }
 
@@ -96,6 +97,7 @@ fn probe_builder() -> GraphBuilder {
     // profile's own containment chain (model -> statement -> cells) is
     // carried by the contains edges added below via add_typed_edge.
     let fs = FileSymbols {
+        evidence: Vec::new(),
         package: "probe-model".to_string(),
         file: "valuation".to_string(),
         module_id: "probe-model::valuation".to_string(),

@@ -99,11 +99,12 @@ fn execute_intent_descendants_real_graph() {
     use codetopo_core::{GraphBuilder, emit::{FileSymbols, RawSymbol, RawCall}, schema::NodeKind};
     let mut b = GraphBuilder::new();
     b.add_file(FileSymbols {
+        evidence: Vec::new(),
         package: "p".into(), file: "f.rs".into(), module_id: "m".into(),
         symbols: vec![
-            RawSymbol { id: "a".into(), kind: NodeKind::Function, label: "a".into(), line: 1, column: None, defines: vec![], refs: vec![], writes: vec![], end_line: None, signature: None, decisions: None, measures: Default::default(), loc_file: String::new() },
-            RawSymbol { id: "b".into(), kind: NodeKind::Function, label: "b".into(), line: 2, column: None, defines: vec![], refs: vec![], writes: vec![], end_line: None, signature: None, decisions: None, measures: Default::default(), loc_file: String::new() },
-            RawSymbol { id: "c".into(), kind: NodeKind::Function, label: "c".into(), line: 3, column: None, defines: vec![], refs: vec![], writes: vec![], end_line: None, signature: None, decisions: None, measures: Default::default(), loc_file: String::new() },
+            RawSymbol { id: "a".into(), kind: NodeKind::Function, label: "a".into(), line: 1, column: None, defines: vec![], refs: vec![], writes: vec![], end_line: None, signature: None, decisions: None, measures: Default::default(), loc_file: String::new(), cfg: None },
+            RawSymbol { id: "b".into(), kind: NodeKind::Function, label: "b".into(), line: 2, column: None, defines: vec![], refs: vec![], writes: vec![], end_line: None, signature: None, decisions: None, measures: Default::default(), loc_file: String::new(), cfg: None },
+            RawSymbol { id: "c".into(), kind: NodeKind::Function, label: "c".into(), line: 3, column: None, defines: vec![], refs: vec![], writes: vec![], end_line: None, signature: None, decisions: None, measures: Default::default(), loc_file: String::new(), cfg: None },
         ],
         imports: vec![],
         calls: vec![
@@ -123,6 +124,7 @@ fn execute_intent_refuses_edit() {
     use codetopo_core::{GraphBuilder, emit::FileSymbols};
     let mut b = GraphBuilder::new();
     b.add_file(FileSymbols {
+        evidence: Vec::new(),
         package: "p".into(), file: "f.rs".into(), module_id: "m".into(),
         symbols: vec![], imports: vec![], calls: vec![], heritage: vec![],
     });

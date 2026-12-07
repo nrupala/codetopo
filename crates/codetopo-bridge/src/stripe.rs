@@ -18,7 +18,7 @@
 //! on every attempt) are unaffected; the event-id idempotency in
 //! [`crate::service`] remains the second wall.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
@@ -454,6 +454,18 @@ mod tests {
         // The edge of the tolerance still verifies.
         let edge = signed_header(SECRET, NOW - SIGNATURE_TOLERANCE_SECS, BODY);
         assert!(verify_signature(SECRET, &edge, BODY, NOW));
+    }
+
+    #[test]
+    fn a_signature_at_the_i64_timestamp_edge_fails_closed() {
+        // A genuinely signed delivery whose `t` sits at the top of
+        // the i64 range: the tolerance check must fail closed.
+        // `ts` is digits-only, so `ts <= i64::MAX`, and `now >= 0`,
+        // which bound `now - ts` inside i64 — this suite runs with
+        // overflow checks on, so the test panics if that bound
+        // ever stops holding.
+        let header = signed_header(SECRET, i64::MAX, BODY);
+        assert!(!verify_signature(SECRET, &header, BODY, NOW));
     }
 
     #[test]

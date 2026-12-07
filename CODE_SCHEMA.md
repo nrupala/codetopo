@@ -95,25 +95,14 @@ Indexing assigns each file to a **package** before extraction:
   id: the package node doubles as its root module for containment
   and import resolution.
 
-Python relative imports resolve on **module-id segments**, never on
-file paths: the importing module's package is its module id minus the
-last segment — except an `__init__.py` module, whose id already is its
-package. One dot means that package; each further dot ascends one
-segment; ascending past the root segment yields `external::unresolved`.
-The resolution is purely syntactic, like the other languages'.
+Resolution is syntactic throughout, and happens at graph-build time. In brief:
 
-Imports resolve at graph-build time, in this order: the target
-verbatim when it is a module; the **longest module prefix** of the
-target (`use a::b::Item` imports module `a::b`); a **workspace
-package** named by the target's first segment (hyphen/underscore
-insensitive — Cargo writes `my-crate`, Rust paths write `my_crate`;
-`@scope/name` counts as one name), resolving bare references through
-the imported bindings to the defining module; otherwise an
-`external::` stub. An extractor's pre-applied `external::` marker
-means "unresolved", never a doubled prefix — a workspace package of
-that name wins over the stub. Path-qualified calls resolve the same
-way: `crate` substitutes the caller's package root, then the tiered
-suffix match applies to the last segment.
+- Python relative imports resolve on **module-id segments**, never on file paths: the importing module's package is its module id minus the last segment — except an `__init__.py` module, whose id already is its package. One dot means that package; each further dot ascends one segment; ascending past the root yields `external::unresolved`.
+- An import target resolves, in order: the target verbatim when it is a module; the **longest module prefix** of the target; a **workspace package** named by the target's first segment (hyphen/underscore insensitive; `@scope/name` counts as one name), through the imported bindings to the defining module; otherwise an `external::` stub. An extractor's pre-applied `external::` marker means "unresolved", never a doubled prefix. Path-qualified calls resolve the same way: `crate` substitutes the caller's package root.
+- A qualified call whose qualifier names no module gets the **type-path** step: when the qualifier's last segment names exactly one class or interface in the graph (a multi-segment qualifier must be confirmed as a suffix of the candidate's id) and the member exists on it as a method or function, the call resolves to that member (`Store::open`, `Self::new` — `Self` reads the caller's nearest enclosing class). Without this step such names fell to the suffix tiers and could land on a namesake in another package.
+- A dotted call (`obj.method(...)`) whose qualifier names no module gets one further chance before the stub: **receiver evidence** — the receiver is a self word and the member exists on the caller's nearest enclosing class; or a parameter whose type annotation names exactly one class in the graph; or a local whose declared type an extractor carried as evidence (below); or the package's own import bindings, then a package-wide unique member; or — Rust callers only — the receiver text itself names exactly one class or interface, the member exists on it, and the receiver is not one of the caller's defines. Absent or ambiguous evidence keeps the stub, and the `UnresolvedCall` diagnostic says so.
+- **Declared type evidence.** An extractor may carry declarations a receiver's type can be read from: a `let` annotation; a `let` bound to a single call (optionally under `?` or one `.unwrap()` / `.expect(…)` adapter), whose type is the callee's *declared* return type (`Self` in that declaration names the callee's own type; `?` and the adapters unwrap `Result` / `Option`); and a struct field's declared type, which types a one-hop field receiver (`self.field.method(...)`, `local.field.method(...)`). Conflicting evidence for one local refuses the name. Rust type forms are normalized for all of these: references and lifetimes are stripped, and a generic head yields a second, Deref-inward candidate only for `Box` / `Rc` / `Arc`.
+- Limits are named, not hidden: `super()` calls and chained receivers beyond one field hop stay unresolved at this step — the chain tier (§3.3) then applies its own guarded attribution to chained targets. Members are inherent members only: a trait-provided method does not resolve at this step, and neither does a method reached through a custom `Deref` wrapper. Defines, reads, and writes use neither step (reads and writes do take the type-path step, which is a name-form rule, not receiver evidence).
 
 ## 3.2 Decision points (normative enumeration)
 
@@ -151,12 +140,63 @@ and are descended into, like closures in the other languages.
 A branch-free function body counts 0 decision points in every
 language, so its complexity is exactly 1.
 
+## 3.3 The chain tier (guarded attribution for chained call targets)
+
+A call target that still fails §3.1 resolution and whose text is a
+chain — it carries a top-level `.` or a call continuation — gets one
+further, deliberately narrow chance before the stub. The builder
+decomposes the target lexically (string literals and bracket depth
+respected): the **head** is the text before the first top-level `.`
+or `(`, and the **suffix** is the remainder of the chain.
+
+**Attribution** accepts the head only when all of these hold:
+
+- the head is a plausible name — identifier segments joined by `.`
+  or `::`, no macro `!`, no brackets, quotes, or spaces;
+- the head resolves through the §3.1 tiers and lands on a
+  Function, Method, Class, or Interface — never a Variable;
+- a qualified or dotted head's pick **ends with the head's own
+  path** (suffix match): a namesake elsewhere in the graph is not
+  the callee. The rule binds the suffix tiers' last-segment
+  picks; a pick that came from an evidence-backed step of §3.1
+  (an exact id, a module- or type-qualified match, a receiver
+  tier) is exempt — its id legitimately does not end with the
+  written receiver path (`store.load_graph` resolves to
+  `…::Store::load_graph`);
+- when the first chain point is a dot, a **bare** head (a single
+  segment) is a receiver, not a callee, and is refused — the first
+  callee of `receiver.method(...)` is a method on a type this
+  engine does not infer. The receivers whose types are known are
+  the caller's own and any receiver carrying §3.1 evidence: the
+  first-call-segment form is accepted for `self.` / `Self.` /
+  `super.` / `this.` receivers, and for a segment whose own
+  resolution is evidence-backed;
+- a bare-name pick among several callable candidates is accepted
+  only on locality evidence (the pick lives in the caller's module
+  or package) or when the head is the exact id — a global pick
+  among several is a guess, and the stub stands instead.
+
+On attribution the `calls` edge goes to the resolved head symbol,
+and the chain suffixes ride on that single edge as the
+`chain_suffixes` attribute (§4): a sorted set per (caller, callee)
+pair, so edge deduplication is unchanged. On refusal the call
+stays unresolved, and its external stub is keyed by the target's
+**normalized shape** — argument lists collapse to `()`, string
+literals outside argument lists collapse to `""`, and the head
+text stays raw, so shape keys cannot merge different heads. The
+`UnresolvedCall` diagnostic always keeps the raw target text;
+the collapse changes node identity, never the diagnostic record.
+
+Both halves are independently switchable behind one flag, the
+`CODETOPO_CHAIN_TIER` environment variable: `on` (the default,
+both), `a` (attribution only), `b` (shape collapse only), `off`.
+
 ## 4. Edge kinds (typed, kind-scoped attributes)
 
 | Edge | From → To | Attributes |
 |---|---|---|
 | `imports` | module → module/external | `bindings[]`, `line` |
-| `calls` | function/method → function/method | `line`, `arg_shapes?` |
+| `calls` | function/method → function/method | `line`, `arg_shapes?`, `chain_suffixes?` |
 | `inherits` | class → class | `bases[]` |
 | `implements` | class → interface | `members[]` |
 | `defines` | any → symbol defined here | `line` |
@@ -167,24 +207,28 @@ language, so its complexity is exactly 1.
 No edge kind may carry attributes outside its row. Unknown relationships are
 `references`, never invented kinds — the schema grows by versioned amendment only.
 
-*Amendment 2026-10-10 (final-shape pass, PR: extractor conformance).* The
-table previously documented reads/writes two ways at once — as `references`
-edges carrying a `kind: read|write` attribute here, and as first-class edge
-kinds in §6's blast-radius definition. The first-class reading wins: the
-builder now emits `reads` for every resolved ref and `writes` for every
-resolved assignment target the extractors report, as their own kinds with
-no attributes. `references` remains in the kind set so snapshots written
-before this amendment restore unchanged; new graphs do not emit it.
-`inherits` / `implements` are likewise emitted for the first time, from
-heritage the extractors report (Rust `impl Trait for Type` and trait
-supertraits; TypeScript `extends` / `implements` clauses).
+`reads` and `writes` are first-class edge kinds: the builder emits `reads` for every resolved ref and `writes` for every resolved assignment target the extractors report. `references` remains in the kind set so snapshots written before the change restore unchanged; new graphs do not emit it. `inherits` / `implements` are emitted from heritage the extractors report (Rust `impl Trait for Type` and trait supertraits; TypeScript `extends` / `implements` clauses).
 
 ## 5. Well-formedness constraints
 
 1. A non-external symbol is `defines`-ed in **at most one** place; violations are
-   first-class diagnostics, not silent merges.
+   first-class diagnostics, not silent merges. A multiplicity the builder can
+   prove benign from the two definitions' measured fields is reported as a
+   `classified_multiplicity` diagnostic naming its class — `decl_def`
+   (a declaration/definition pair: header ↔ source, `.d.ts` ↔ implementation,
+   or a header declaration and its inline definition in the same header),
+   `overload` (a signature-keyed overload set in one file), `dispatch`
+   (Julia multiple dispatch), `cfg_variant` (a Rust pair gated by different
+   `#[cfg(...)]` predicates), or `rebinding` (a variable assigned more than
+   once) — and any multiplicity whose evidence proves no class is a
+   `multi_definition` diagnostic. The classification changes the report,
+   never the graph: the first definition is kept and later ones ignored
+   either way, and the total diagnostic count is unchanged by the split.
 2. Cycles in `imports`/`calls` are detected and **reported as data**; layouts must
-   not hide them.
+   not hide them. A strongly-connected component of more than one node is a
+   `cycle` diagnostic; a single node carrying an edge to itself is a
+   `self_loop` diagnostic — a self-reference is reported as its own kind, so
+   the cycle count names only cycles a reader must reason about.
 3. Every `calls` edge's target must resolve to a node or to an `external` stub;
    unresolved targets are diagnostics, not dropped edges.
 4. `contains` forms a forest (each node has at most one container).
@@ -194,15 +238,27 @@ supertraits; TypeScript `extends` / `implements` clauses).
 - `descendants(id)` / `ancestors(id)` — transitive closure over `calls` + `imports`
 - `blast_radius(id)` — the dependents of `id`: transitive closure over *incoming*
   edges that propagate breakage (`calls`, `inherits`, `implements`,
-  `reads`/`writes`); `imports` alone does not break. (Direction corrected
-  2026-10-10: earlier text said `descendants`, which named what `id` depends
-  on — the opposite of the DESIGN §3 promise, "what breaks if I change X".)
+  `reads`/`writes`); `imports` alone does not break.
 - `path(a, b)` — shortest *directed* typed path; returns edge-kind sequence,
   not just hops. `None` when no directed path exists — implementations
   must not synthesize one by reversing edges
 - `neighborhood(id, depth)` — k-hop subgraph, both directions
 - **Aggregate-first:** default responses are counts/summaries; full dumps require
-  explicit `expand`
+  explicit `expand`. A bounded response states the true total, the limit in
+  force, and whether it was truncated, beside the list it returns — truncation
+  is never silent, and a reported total is always the pre-truncation count.
+  `search` reports the true match count on every surface (its hits are the
+  top `limit` of the stated ranking); `symbol` on the CLI and MCP bounds each
+  edge group at `limit` per group and states every group's total. The complete
+  measured set is always one explicit request away (`--expand` on the CLI,
+  `expand` on MCP). All five surfaces — CLI, MCP, HTTP, C FFI, and napi —
+  answer `symbol` with the same counted envelope from the shared
+  implementation: per-group bounding at `limit`, the true `total`, every
+  group's total, `truncated`, and `expand`, with `measurements` carried
+  through. Each surface keeps its native conventions around that shared
+  core (HTTP adds `index_id` and validates the parameters under the
+  server's discipline; the FFI takes optional JSON args with the same
+  defaults; napi takes an options object).
 
 ## 7. JSON export pathway
 
@@ -316,10 +372,9 @@ text. Parameters are fixed in the definitions, not tunable per query.
   successive vectors drops below n × 1e-6 (n = the node count): the
   1e-6 is that stopping rule, not an accuracy bound against the
   fully converged vector. At the same stopping rule the
-  implementation matches networkx (independent measurement, board
-  test pass 2026-11-02: max deviation 8.3e-17); against a reference
+  implementation matches networkx (max deviation 8.3e-17); against a reference
   converged at tolerance 1e-15 the observed per-node deviation is
-  1.31e-6 (same measurement).
+  1.31e-6.
 - **Betweenness** (Freeman 1977; Brandes 2001): the fraction of
   all-pairs shortest paths through the node, endpoints excluded,
   normalized, exact. Above a stated node ceiling the measure is

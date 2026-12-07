@@ -40,9 +40,10 @@ pub fn seal(key: &[u8; 32], plaintext: &str) -> Result<Sealed, BridgeError> {
     // already rely on.
     let uuid = uuid::Uuid::new_v4();
     let nonce_bytes = &uuid.as_bytes()[..NONCE_LEN];
-    let nonce = Nonce::from_slice(nonce_bytes);
+    let nonce = Nonce::try_from(nonce_bytes)
+        .map_err(|_| BridgeError::Crypto("sealing a key delivery failed".to_string()))?;
     let ciphertext = cipher
-        .encrypt(nonce, plaintext.as_bytes())
+        .encrypt(&nonce, plaintext.as_bytes())
         .map_err(|_| BridgeError::Crypto("sealing a key delivery failed".to_string()))?;
     Ok(Sealed {
         ciphertext,
@@ -61,9 +62,10 @@ pub fn open(key: &[u8; 32], sealed: &Sealed) -> Result<String, BridgeError> {
             "stored delivery nonce is malformed".to_string(),
         ));
     }
-    let nonce = Nonce::from_slice(&sealed.nonce);
+    let nonce = Nonce::try_from(sealed.nonce.as_slice())
+        .map_err(|_| BridgeError::Crypto("stored delivery nonce is malformed".to_string()))?;
     let plaintext = cipher
-        .decrypt(nonce, sealed.ciphertext.as_ref())
+        .decrypt(&nonce, sealed.ciphertext.as_ref())
         .map_err(|_| BridgeError::Crypto("opening a key delivery failed".to_string()))?;
     String::from_utf8(plaintext)
         .map_err(|_| BridgeError::Crypto("a key delivery did not hold text".to_string()))

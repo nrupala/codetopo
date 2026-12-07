@@ -808,6 +808,7 @@ mod tests {
                 decisions: None,
                 measures: Default::default(),
                 loc_file: String::new(),
+                cfg: None,
             })
             .collect();
         let raw_calls = calls
@@ -820,6 +821,7 @@ mod tests {
             .collect();
         let mut builder = GraphBuilder::new();
         builder.add_file(FileSymbols {
+            evidence: Vec::new(),
             package: "p".into(),
             file: "f.rs".into(),
             module_id: "m".into(),

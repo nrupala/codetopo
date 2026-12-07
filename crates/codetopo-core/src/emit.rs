@@ -77,6 +77,14 @@ pub struct RawSymbol {
     /// ignores this field (it always names its own file).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub loc_file: String,
+    /// For a Rust definition carrying a plain `#[cfg(...)]` attribute,
+    /// the predicate text as written (whitespace collapsed, e.g.
+    /// `unix` or `target_os = "linux"`). `None` for every other
+    /// definition. Builder-facing evidence only: the builder reads it
+    /// to classify a cfg-variant multiplicity (CODE_SCHEMA §5.1); it
+    /// never reaches a node or a snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cfg: Option<String>,
 }
 
 /// One inheritance or implementation claim found in a file: the named
@@ -85,7 +93,8 @@ pub struct RawSymbol {
 /// `class X extends Y` / `implements Z`, `interface A extends B`.
 /// Names resolve at build time with the same best-effort rules as
 /// refs; unresolvable heritage is silent. `kind` is only ever
-/// [`EdgeKind::Inherits`] or [`EdgeKind::Implements`] — the builder
+/// [`crate::schema::EdgeKind::Inherits`] or
+/// [`crate::schema::EdgeKind::Implements`] — the builder
 /// ignores anything else.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RawHeritage {
@@ -121,6 +130,42 @@ pub struct RawCall {
     pub line: u32,
 }
 
+/// One piece of declared type evidence an extractor read from the
+/// source — the input to the builder's receiver-evidence tiers
+/// (CODE_SCHEMA §3.1). Evidence is always a *declaration* the
+/// language itself enforces (an annotation, a field declaration, a
+/// callee's declared return type); it is never an inference from a
+/// name or a convention.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum RawEvidence {
+    /// `let <name>: <type_name> = …` inside `from_id`: the local's
+    /// declared type, as written.
+    LocalType {
+        from_id: String,
+        name: String,
+        type_name: String,
+    },
+    /// `let <name> = <callee>(…)` inside `from_id`, optionally with
+    /// the `?` operator or one `.unwrap()` / `.expect(…)` adapter
+    /// (`unwrap: true`): the local's type is the callee's declared
+    /// return type, unwrapped through `Result`/`Option` when
+    /// `unwrap` is set. `callee` is the call name as recorded for
+    /// the initializer call itself.
+    LetCall {
+        from_id: String,
+        name: String,
+        callee: String,
+        unwrap: bool,
+    },
+    /// A named field of the type `type_id`, declared with type
+    /// `type_name` (as written) in the type's own definition.
+    FieldType {
+        type_id: String,
+        name: String,
+        type_name: String,
+    },
+}
+
 /// Everything one extractor run produces for one file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FileSymbols {
@@ -135,4 +180,6 @@ pub struct FileSymbols {
     pub calls: Vec<RawCall>,
     #[serde(default)]
     pub heritage: Vec<RawHeritage>,
+    #[serde(default)]
+    pub evidence: Vec<RawEvidence>,
 }

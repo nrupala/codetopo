@@ -17,6 +17,12 @@ use std::process::ExitCode;
 use codetopo_mcp::stdio::{seal_stdout, serve, Sealed};
 
 fn main() -> ExitCode {
+    // The panic hook goes in before the stdout seal: a crash anywhere
+    // below must leave its record in the diagnostics directory.
+    let prev = std::panic::take_hook();
+    let diag_dir = codetopo_cli::diag::diag_dir();
+    codetopo_cli::diag::install_panic_hook(diag_dir, "codetopo-mcp", prev);
+
     // Sealed before anything else can print: the first tool call may well be
     // `codetopo_index`, which reports progress on stdout.
     let mut sealed = match seal_stdout() {

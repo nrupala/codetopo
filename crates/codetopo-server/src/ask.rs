@@ -535,7 +535,16 @@ pub fn render_fragment(answer: &AskAnswer) -> String {
 /// Body of `POST /v1/graphs/{id}/ask`, read as raw JSON for the same
 /// reason `POST /v1/index` reads its body itself: a malformed body is
 /// answered in the API's own error vocabulary.
+/// The largest body `POST /v1/graphs/{id}/ask` will parse: the
+/// request is one plain-words question, so the bound is sized
+/// to a question (a pasted page of text is a few KiB), not to
+/// a document — far below the 2 MiB the structured ingest
+/// payloads allow. A larger body is refused `invalid_body`
+/// before it reaches the deserializer (CodeQL #84).
+const ASK_BODY_LIMIT: usize = 64 * 1024;
+
 #[derive(Debug, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct AskRequest {
     question: Option<String>,
 }
@@ -558,6 +567,16 @@ pub async fn ask(
     // other /v1 route, so a stray parameter is refused by name
     // rather than silently ignored.
     reject_unknown_params(raw_query.as_deref(), "/ask", &[])?;
+    // Tenancy is enforced before the body is parsed: a caller whose
+    // key does not own this index is refused `unknown_index` whatever
+    // the body holds, so the refusal cannot confirm the index exists
+    // and no unentitled body reaches the deserializer (CodeQL #84).
+    enforce_tenancy(&state, &index_id, &key)?;
+    if body.len() > ASK_BODY_LIMIT {
+        return Err(ApiError::invalid_body(&format!(
+            "request body exceeds the {ASK_BODY_LIMIT}-byte limit for this route"
+        )));
+    }
     let parsed: AskRequest = serde_json::from_slice(&body)
         .map_err(|err| ApiError::invalid_body(&format!("not valid JSON for this route: {err}")))?;
     let question = parsed
@@ -567,7 +586,6 @@ pub async fn ask(
         .filter(|raw| !raw.is_empty())
         .ok_or_else(|| ApiError::missing_param("question"))?
         .to_string();
-    enforce_tenancy(&state, &index_id, &key)?;
     let db = state.db_path(&index_id);
     let graph = load_graph_blocking(&db, &index_id)?;
     let answer = route_question(&graph, &question, Some(&db));
@@ -587,6 +605,49 @@ pub async fn ask(
 /// `GET /ask` — the ask page itself (see the module docs).
 pub async fn ask_page() -> Html<&'static str> {
     Html(ASK_HTML)
+}
+
+/// Base64 SHA-256 hashes of the ask page's inline blocks — the
+/// script hash first, the style hash second — in the form a CSP
+/// `script-src` / `style-src` hash-source takes (`'sha256-…'` once
+/// quoted by the caller).
+///
+/// The hashes are computed from [`ASK_HTML`] itself, the exact bytes
+/// [`ask_page`] serves, so the policy the server emits can never
+/// drift from the page it guards: edit the page and the hashes follow
+/// in the same build. Returns `None` if the page does not contain
+/// exactly one `<script>` block and one `<style>` block — the caller
+/// (the security-headers layer in [`crate`]) then falls back to
+/// `'none'` for both sources, failing closed, and the regression
+/// test in `tests/security_headers.rs` names the breakage.
+pub(crate) fn inline_block_hashes() -> Option<(String, String)> {
+    let script = inline_block(ASK_HTML, "script")?;
+    let style = inline_block(ASK_HTML, "style")?;
+    Some((sha256_base64(script), sha256_base64(style)))
+}
+
+/// The text between the page's one `<tag>…</tag>` pair. Extraction
+/// stops at the first closing tag — the same place a browser's HTML
+/// parser ends the block, so the hash covers exactly the bytes the
+/// browser would execute or apply. A page with zero or several
+/// blocks of the tag yields `None` rather than guessing which block
+/// the policy should bless.
+fn inline_block<'a>(html: &'a str, tag: &str) -> Option<&'a str> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    if html.matches(&open).count() != 1 {
+        return None;
+    }
+    let start = html.find(&open)? + open.len();
+    let end = start + html[start..].find(&close)?;
+    Some(&html[start..end])
+}
+
+/// SHA-256 of `text`, base64-encoded (the CSP hash-source encoding).
+fn sha256_base64(text: &str) -> String {
+    use base64::Engine;
+    use sha2::{Digest, Sha256};
+    base64::engine::general_purpose::STANDARD.encode(Sha256::digest(text.as_bytes()))
 }
 
 /// The ask page, modelled on the demo front door (`space/index.html`):
@@ -710,3 +771,33 @@ document.getElementById("ask-form").addEventListener("submit", async ev => {
 </body>
 </html>
 "#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inline_block_hashes_cover_the_served_page() {
+        let (script, style) =
+            inline_block_hashes().expect("the ask page has one script and one style block");
+        // Base64 of a 32-byte digest is 44 chars with one pad byte.
+        for hash in [&script, &style] {
+            assert_eq!(hash.len(), 44, "hash is a base64 SHA-256: {hash}");
+            assert!(hash.ends_with('='), "hash is a base64 SHA-256: {hash}");
+        }
+        assert_ne!(script, style, "the two blocks hash differently");
+    }
+
+    #[test]
+    fn inline_block_refuses_a_page_with_two_script_blocks() {
+        let page = "<script>a</script><script>b</script>";
+        assert_eq!(inline_block(page, "script"), None);
+        assert_eq!(inline_block(page, "style"), None);
+    }
+
+    #[test]
+    fn inline_block_extracts_the_block_text() {
+        let page = "<style>p { color: red; }</style>";
+        assert_eq!(inline_block(page, "style"), Some("p { color: red; }"));
+    }
+}
