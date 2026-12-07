@@ -218,8 +218,8 @@ pub struct WellFormednessDef {
     pub name: String,
     pub rule: String,
     /// The core diagnostic slot: "multi_definition" | "cycle" |
-    /// "unresolved_call" | "unknown_symbol" | "invalid_attribute" |
-    /// "missing_provenance".
+    /// "self_loop" | "unresolved_call" | "unknown_symbol" |
+    /// "invalid_attribute" | "missing_provenance".
     pub diagnostic: String,
     #[serde(default)]
     pub resolvable_kinds: Vec<String>,

@@ -192,6 +192,7 @@ fn diagnostic_kind(d: &Diagnostic) -> &'static str {
     match d {
         Diagnostic::MultiDefinition { .. } => "multi_definition",
         Diagnostic::Cycle { .. } => "cycle",
+        Diagnostic::SelfLoop { .. } => "self_loop",
         Diagnostic::UnresolvedCall { .. } => "unresolved_call",
         Diagnostic::InvalidAttribute { .. } => "invalid_attribute",
         Diagnostic::UnknownSymbol { .. } => "unknown_symbol",

@@ -1073,6 +1073,7 @@ fn diagnostic_kind_name(diag: &Diagnostic) -> &'static str {
     match diag {
         Diagnostic::MultiDefinition { .. } => "multi_definition",
         Diagnostic::Cycle { .. } => "cycle",
+        Diagnostic::SelfLoop { .. } => "self_loop",
         Diagnostic::UnresolvedCall { .. } => "unresolved_call",
         Diagnostic::InvalidAttribute { .. } => "invalid_attribute",
         Diagnostic::UnknownSymbol { .. } => "unknown_symbol",
