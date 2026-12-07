@@ -95,60 +95,12 @@ Indexing assigns each file to a **package** before extraction:
   id: the package node doubles as its root module for containment
   and import resolution.
 
-Python relative imports resolve on **module-id segments**, never on
-file paths: the importing module's package is its module id minus the
-last segment — except an `__init__.py` module, whose id already is its
-package. One dot means that package; each further dot ascends one
-segment; ascending past the root segment yields `external::unresolved`.
-The resolution is purely syntactic, like the other languages'.
+Resolution is syntactic throughout, and happens at graph-build time. In brief:
 
-Imports resolve at graph-build time, in this order: the target
-verbatim when it is a module; the **longest module prefix** of the
-target (`use a::b::Item` imports module `a::b`); a **workspace
-package** named by the target's first segment (hyphen/underscore
-insensitive — Cargo writes `my-crate`, Rust paths write `my_crate`;
-`@scope/name` counts as one name), resolving bare references through
-the imported bindings to the defining module; otherwise an
-`external::` stub. An extractor's pre-applied `external::` marker
-means "unresolved", never a doubled prefix — a workspace package of
-that name wins over the stub. Path-qualified calls resolve the same
-way: `crate` substitutes the caller's package root, then the tiered
-suffix match applies to the last segment.
-
-**Receiver-evidence resolution (calls only).** A dotted call name
-(`obj.method(...)`) whose qualifier names no module falls to one
-further tier before the stub — and only there: the tier runs after
-the exact, `crate`-substitution, and qualified-name steps have all
-failed, so no resolution that succeeds without it can change. The
-receiver must be *evidence the index already carries*, never a
-guess:
-
-- **Self-evidence.** The receiver is a self word (`self`, `cls`,
-  `this`, `Self`): the target is the member of the caller's nearest
-  enclosing class or interface, and the constructed id must exist.
-  If that class lacks the member, the tier refuses — an outer class
-  is not the receiver's class.
-- **Annotation evidence.** The receiver is one of the caller's
-  parameters, annotated with a type that names exactly one class
-  or interface in the graph. A qualified annotation (`mod.Foo`)
-  must be confirmed: the unique candidate must live in a module
-  the qualifier names. `Any`, unions, generics, and unannotated
-  parameters refuse.
-- **Package evidence.** The receiver names a package: the
-  package's import bindings decide first — a binding imported
-  anywhere inside the package from exactly one defining module,
-  with the candidate unique in that module (a binding imported
-  from two different modules inside one package is a conflict and
-  carries no evidence). Failing that, a package-wide unique
-  member resolves.
-
-Where the evidence is absent or ambiguous the stub stands and the
-`UnresolvedCall` diagnostic says so. Two limits are named, not
-hidden: `super()` calls stay unresolved (heritage resolves after
-calls in the build order, so the parent class is not yet known at
-this tier), and chained receivers (`a.b.c(...)`) stay unresolved.
-Defines, reads, and writes do not use this tier — a dotted read or
-write keeps the resolution it has always had.
+- Python relative imports resolve on **module-id segments**, never on file paths: the importing module's package is its module id minus the last segment — except an `__init__.py` module, whose id already is its package. One dot means that package; each further dot ascends one segment; ascending past the root yields `external::unresolved`.
+- An import target resolves, in order: the target verbatim when it is a module; the **longest module prefix** of the target; a **workspace package** named by the target's first segment (hyphen/underscore insensitive; `@scope/name` counts as one name), through the imported bindings to the defining module; otherwise an `external::` stub. An extractor's pre-applied `external::` marker means "unresolved", never a doubled prefix. Path-qualified calls resolve the same way: `crate` substitutes the caller's package root.
+- A dotted call (`obj.method(...)`) whose qualifier names no module gets one further chance before the stub: **receiver evidence** the index already carries — the receiver is a self word and the member exists on the caller's nearest enclosing class; or a parameter whose type annotation names exactly one class in the graph; or the package's own import bindings, then a package-wide unique member. Absent or ambiguous evidence keeps the stub, and the `UnresolvedCall` diagnostic says so.
+- Two limits are named, not hidden: `super()` calls and chained receivers (`a.b.c(...)`) stay unresolved. Defines, reads, and writes do not use the receiver-evidence step.
 
 ## 3.2 Decision points (normative enumeration)
 
@@ -202,17 +154,7 @@ language, so its complexity is exactly 1.
 No edge kind may carry attributes outside its row. Unknown relationships are
 `references`, never invented kinds — the schema grows by versioned amendment only.
 
-*Amendment 2026-10-10 (final-shape pass, PR: extractor conformance).* The
-table previously documented reads/writes two ways at once — as `references`
-edges carrying a `kind: read|write` attribute here, and as first-class edge
-kinds in §6's blast-radius definition. The first-class reading wins: the
-builder now emits `reads` for every resolved ref and `writes` for every
-resolved assignment target the extractors report, as their own kinds with
-no attributes. `references` remains in the kind set so snapshots written
-before this amendment restore unchanged; new graphs do not emit it.
-`inherits` / `implements` are likewise emitted for the first time, from
-heritage the extractors report (Rust `impl Trait for Type` and trait
-supertraits; TypeScript `extends` / `implements` clauses).
+`reads` and `writes` are first-class edge kinds: the builder emits `reads` for every resolved ref and `writes` for every resolved assignment target the extractors report. `references` remains in the kind set so snapshots written before the change restore unchanged; new graphs do not emit it. `inherits` / `implements` are emitted from heritage the extractors report (Rust `impl Trait for Type` and trait supertraits; TypeScript `extends` / `implements` clauses).
 
 ## 5. Well-formedness constraints
 
@@ -229,9 +171,7 @@ supertraits; TypeScript `extends` / `implements` clauses).
 - `descendants(id)` / `ancestors(id)` — transitive closure over `calls` + `imports`
 - `blast_radius(id)` — the dependents of `id`: transitive closure over *incoming*
   edges that propagate breakage (`calls`, `inherits`, `implements`,
-  `reads`/`writes`); `imports` alone does not break. (Direction corrected
-  2026-10-10: earlier text said `descendants`, which named what `id` depends
-  on — the opposite of the DESIGN §3 promise, "what breaks if I change X".)
+  `reads`/`writes`); `imports` alone does not break.
 - `path(a, b)` — shortest *directed* typed path; returns edge-kind sequence,
   not just hops. `None` when no directed path exists — implementations
   must not synthesize one by reversing edges
@@ -365,10 +305,9 @@ text. Parameters are fixed in the definitions, not tunable per query.
   successive vectors drops below n × 1e-6 (n = the node count): the
   1e-6 is that stopping rule, not an accuracy bound against the
   fully converged vector. At the same stopping rule the
-  implementation matches networkx (independent measurement, board
-  test pass 2026-11-02: max deviation 8.3e-17); against a reference
+  implementation matches networkx (max deviation 8.3e-17); against a reference
   converged at tolerance 1e-15 the observed per-node deviation is
-  1.31e-6 (same measurement).
+  1.31e-6.
 - **Betweenness** (Freeman 1977; Brandes 2001): the fraction of
   all-pairs shortest paths through the node, endpoints excluded,
   normalized, exact. Above a stated node ceiling the measure is

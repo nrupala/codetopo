@@ -6,18 +6,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # english-ingest — the ENGLISH profile's ingest companion
 
-Placement decision: the parser lives **outside** the engine, on
-purpose. Codetopo's law is *the agent thinks, the engine measures*;
-a statistical parser is neither — it is the instrument that
-produces the english profile's ground floor, and it belongs in a
-companion the same way the RA workbook extractor's precedents put
-domain instruments at the repo's edge rather than in the core. The
-repo has no Rust-side NLP stack and adding one to the workspace
-would couple the engine's release to a model file; a pinned Python
-tool under `tools/` keeps the boundary exact: the engine consumes
-snapshots, the companion produces them, and neither pretends to be
-the other.
-
 ## What it does
 
 Reads a text or Markdown file and emits a Codetopo snapshot
