@@ -197,7 +197,7 @@ end
 # Versions (static strings — copied, never freed)
 # ---------------------------------------------------------------------------
 
-"""The codetopo core version this library was built against (e.g. \"0.10.0\")."""
+"""The codetopo core version this library was built against (e.g. \"0.11.0\")."""
 codetopo_version() = (_ensure_lib(); _static_string(
     ccall((:codetopo_version, _LIB_PATH[]), Ptr{Cchar}, ())))
 

@@ -77,7 +77,7 @@ KNOWN_ENV = (
 )
 SURFACE = "english-ingest"
 SEND_LINE = "send: attach the bundle to an email to info@aimlds.org"
-DIAG_VERSION = "0.10.0"
+DIAG_VERSION = "0.11.0"
 
 
 def diag_dir():
