@@ -212,7 +212,18 @@ No edge kind may carry attributes outside its row. Unknown relationships are
 ## 5. Well-formedness constraints
 
 1. A non-external symbol is `defines`-ed in **at most one** place; violations are
-   first-class diagnostics, not silent merges.
+   first-class diagnostics, not silent merges. A multiplicity the builder can
+   prove benign from the two definitions' measured fields is reported as a
+   `classified_multiplicity` diagnostic naming its class — `decl_def`
+   (a declaration/definition pair: header ↔ source, `.d.ts` ↔ implementation,
+   or a header declaration and its inline definition in the same header),
+   `overload` (a signature-keyed overload set in one file), `dispatch`
+   (Julia multiple dispatch), `cfg_variant` (a Rust pair gated by different
+   `#[cfg(...)]` predicates), or `rebinding` (a variable assigned more than
+   once) — and any multiplicity whose evidence proves no class is a
+   `multi_definition` diagnostic. The classification changes the report,
+   never the graph: the first definition is kept and later ones ignored
+   either way, and the total diagnostic count is unchanged by the split.
 2. Cycles in `imports`/`calls` are detected and **reported as data**; layouts must
    not hide them. A strongly-connected component of more than one node is a
    `cycle` diagnostic; a single node carrying an edge to itself is a

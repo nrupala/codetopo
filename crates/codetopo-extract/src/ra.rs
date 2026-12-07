@@ -414,6 +414,7 @@ fn node(
         decisions: None,
         measures,
         loc_file,
+        cfg: None,
     }
 }
 

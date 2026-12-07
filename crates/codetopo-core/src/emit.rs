@@ -77,6 +77,14 @@ pub struct RawSymbol {
     /// ignores this field (it always names its own file).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub loc_file: String,
+    /// For a Rust definition carrying a plain `#[cfg(...)]` attribute,
+    /// the predicate text as written (whitespace collapsed, e.g.
+    /// `unix` or `target_os = "linux"`). `None` for every other
+    /// definition. Builder-facing evidence only: the builder reads it
+    /// to classify a cfg-variant multiplicity (CODE_SCHEMA §5.1); it
+    /// never reaches a node or a snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cfg: Option<String>,
 }
 
 /// One inheritance or implementation claim found in a file: the named

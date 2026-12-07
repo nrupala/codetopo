@@ -202,8 +202,9 @@ async fn py_query_set_matches_the_cli_values() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     // Diagnostics: HTTP == CLI list, and it is the fixture's known
-    // pair (MultiDefinition on the property, render's unresolved
-    // call).
+    // pair (the property pair — now a classified multiplicity, see
+    // the core classification in CODE_SCHEMA §5.1 — and render's
+    // unresolved call).
     let (status, body) = harness
         .get(&format!("/v1/graphs/{index_id}/diagnostics"))
         .await;
@@ -229,7 +230,7 @@ async fn py_query_set_matches_the_cli_values() {
         })
         .collect();
     assert_eq!(kinds.len(), 2, "the fixture's two diagnostics: {body}");
-    assert!(kinds.contains(&"MultiDefinition"), "{kinds:?}");
+    assert!(kinds.contains(&"ClassifiedMultiplicity"), "{kinds:?}");
     assert!(kinds.contains(&"UnresolvedCall"), "{kinds:?}");
 }
 

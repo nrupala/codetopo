@@ -20,7 +20,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use codetopo_core::diag::Diagnostic;
+use codetopo_core::diag::{Diagnostic, MultiplicityClass};
 use codetopo_core::emit::FileSymbols;
 use codetopo_core::graph::GraphBuilder;
 use codetopo_core::schema::{EdgeKind, NodeKind};
@@ -147,21 +147,38 @@ fn f2_graph_known_answers_and_the_property_collision() {
     }
     let (graph, diags) = builder.build();
 
-    // Diagnostics: exactly two, both understood.
+    // Diagnostics: exactly two, both understood. The `size`
+    // property pair (getter line 20, setter line 24) collides in the
+    // graph exactly as before — the first definition is kept — but
+    // the diagnostic is now classified: the pair's signatures differ
+    // (`def size(self)` / `def size(self, value)`), which is the
+    // property idiom, reported as an `overload`-class classified
+    // multiplicity instead of a multi-definition.
     assert_eq!(diags.len(), 2, "{diags:?}");
-    let multi: Vec<&Diagnostic> = diags
+    let classified: Vec<&Diagnostic> = diags
         .iter()
-        .filter(|d| matches!(d, Diagnostic::MultiDefinition { .. }))
+        .filter(|d| matches!(d, Diagnostic::ClassifiedMultiplicity { .. }))
         .collect();
-    assert_eq!(multi.len(), 1);
-    match multi[0] {
-        Diagnostic::MultiDefinition { symbol, locations } => {
+    assert_eq!(classified.len(), 1);
+    match classified[0] {
+        Diagnostic::ClassifiedMultiplicity {
+            symbol,
+            locations,
+            class,
+        } => {
             assert_eq!(symbol, "quarry::core::Engine::size");
+            assert_eq!(*class, MultiplicityClass::Overload);
             let lines: Vec<u32> = locations.iter().map(|l| l.line).collect();
             assert_eq!(lines, vec![20, 24]);
         }
         _ => unreachable!(),
     }
+    assert!(
+        !diags
+            .iter()
+            .any(|d| matches!(d, Diagnostic::MultiDefinition { .. })),
+        "no unexplained multiplicity remains: {diags:?}"
+    );
     assert!(diags.iter().any(|d| matches!(
         d,
         Diagnostic::UnresolvedCall { from, target, .. }

@@ -200,6 +200,7 @@ fn extract_doc(package: &str, rel_path: &Path) -> FileSymbols {
             decisions: None,
             measures: Default::default(),
             loc_file: String::new(),
+            cfg: None,
         }],
         imports: Vec::new(),
         calls: Vec::new(),

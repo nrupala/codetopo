@@ -808,6 +808,7 @@ mod tests {
                 decisions: None,
                 measures: Default::default(),
                 loc_file: String::new(),
+                cfg: None,
             })
             .collect();
         let raw_calls = calls

@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
-use crate::diag::Diagnostic;
+use crate::diag::{Diagnostic, MultiplicityClass};
 use crate::emit::{FileSymbols, RawSymbol};
 use crate::profile::DomainProfile;
 use crate::schema::{Edge, EdgeKind, Loc, Node, NodeKind};
@@ -51,6 +51,11 @@ pub struct GraphBuilder {
     /// Definition registry: symbol id → location of its FIRST definition.
     /// Powers multi-definition detection (CODE_SCHEMA §5.1).
     defs: HashMap<String, Loc>,
+    /// Symbol id → the cfg predicate of its FIRST definition
+    /// (`RawSymbol::cfg`), kept beside `defs` so multiplicity
+    /// classification can read the kept definition's cfg evidence
+    /// without the predicate ever reaching a node or a snapshot.
+    def_cfg: HashMap<String, Option<String>>,
     /// Symbol id → module id (resolution preference: same module first).
     symbol_module: HashMap<String, String>,
     /// Module id → package (resolution preference: same package second).
@@ -101,6 +106,203 @@ pub struct GraphBuilder {
     chain_tier: (bool, bool),
 }
 
+/// The two sides of a duplicate-definition site, as measured fields —
+/// everything [`classify_multiplicity`] may read. `kept_*` describes
+/// the surviving (first) definition, `dup_*` the ignored later one.
+struct MultiplicityEvidence<'a> {
+    kept_kind: NodeKind,
+    kept_signature: Option<&'a str>,
+    kept_decisions: Option<u32>,
+    kept_file: &'a str,
+    kept_cfg: Option<&'a str>,
+    dup_kind: NodeKind,
+    dup_signature: Option<&'a str>,
+    dup_decisions: Option<u32>,
+    dup_file: &'a str,
+    dup_cfg: Option<&'a str>,
+    /// True when the kept definition was inserted earlier in the same
+    /// `add_file` call — the two definitions share one physical file.
+    /// Always false on the `add_node` tenant path and for cross-file
+    /// duplicates, including two physical files that report the same
+    /// package-relative path (the cross-package twin case, whose kept
+    /// definition arrived in an earlier call).
+    same_call: bool,
+}
+
+/// File extensions whose languages key callables by signature, so two
+/// definitions of one id with different recorded signatures in one
+/// file form an overload set (rule 4). Languages absent here (Rust,
+/// Go, Ruby, PHP, Lua, Elixir, Haskell, C) have no signature keying:
+/// a signature-differing pair in one of their files is unexplained
+/// and stays [`Diagnostic::MultiDefinition`]. For Python the set's
+/// reading is the property getter/setter idiom, whose two definitions
+/// likewise differ by signature.
+const OVERLOAD_EXTS: &[&str] = &[
+    "cpp", "cc", "cxx", "hh", "hxx", "hpp", "ts", "tsx", "js", "jsx", "d.ts", "py", "java", "cs",
+    "kt", "kts", "scala", "sc", "swift",
+];
+
+/// Split a package-relative file path into (stem, extension), where a
+/// trailing `.d.ts` counts as one extension: `codetopo.d.ts` splits
+/// to (`codetopo`, `d.ts`), so it pairs with `codetopo.js`.
+fn split_file(file: &str) -> (&str, &str) {
+    let base = file.rsplit('/').next().unwrap_or(file);
+    if let Some(stem) = base.strip_suffix(".d.ts") {
+        return (stem, "d.ts");
+    }
+    match base.rfind('.') {
+        Some(i) => (&base[..i], &base[i + 1..]),
+        None => (base, ""),
+    }
+}
+
+/// Whether an extension pair is a declaration/definition pair
+/// (header ↔ source, or `.d.ts` declaration ↔ implementation).
+fn is_decl_def_pair(a: &str, b: &str) -> bool {
+    matches!(
+        (a, b),
+        ("h", "c")
+            | ("c", "h")
+            | ("h", "cpp")
+            | ("cpp", "h")
+            | ("hpp", "c")
+            | ("c", "hpp")
+            | ("hpp", "cpp")
+            | ("cpp", "hpp")
+            | ("d.ts", "js")
+            | ("js", "d.ts")
+            | ("d.ts", "ts")
+            | ("ts", "d.ts")
+    )
+}
+
+/// The parameter-list text of a recorded signature: the slice
+/// between the first top-level `(` and its matching `)`. `None` when
+/// the signature carries no parameter list.
+fn signature_params(sig: &str) -> Option<String> {
+    let chars: Vec<char> = sig.chars().collect();
+    let open = first_top_level_open(&chars)?;
+    let close = matching_close(&chars, open)?;
+    Some(
+        chars[open + 1..close]
+            .iter()
+            .collect::<String>()
+            .trim()
+            .to_string(),
+    )
+}
+
+/// Whether two recorded signatures declare the same parameter list.
+/// Unmeasured on either side proves nothing and returns false.
+fn same_params(a: Option<&str>, b: Option<&str>) -> bool {
+    match (a, b) {
+        (Some(x), Some(y)) => match (signature_params(x), signature_params(y)) {
+            (Some(p), Some(q)) => p == q,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// Whether both sides of the evidence are callable kinds.
+fn both_callable(ev: &MultiplicityEvidence<'_>) -> bool {
+    matches!(ev.kept_kind, NodeKind::Function | NodeKind::Method)
+        && matches!(ev.dup_kind, NodeKind::Function | NodeKind::Method)
+}
+
+/// Rule 1 — declaration/definition pair (CODE_SCHEMA §5.1).
+fn decl_def_class(ev: &MultiplicityEvidence<'_>) -> bool {
+    let (k_stem, k_ext) = split_file(ev.kept_file);
+    let (d_stem, d_ext) = split_file(ev.dup_file);
+    if ev.kept_file != ev.dup_file {
+        // Cross-file: equal stems and a declaration/definition
+        // extension pair.
+        if k_stem != d_stem || !is_decl_def_pair(k_ext, d_ext) {
+            return false;
+        }
+        // Same-language callable pairs (the C family): when both
+        // signatures were measured, a decl/def pair declares the
+        // same parameter list on both sides; differing lists are two
+        // different callables, not one declaration and its
+        // definition. The `.d.ts` pairs are exempt — a TypeScript
+        // declaration and its JavaScript implementation record
+        // parameters in different surface syntax and can never match
+        // textually.
+        if k_ext != "d.ts"
+            && d_ext != "d.ts"
+            && both_callable(ev)
+            && ev.kept_signature.is_some()
+            && ev.dup_signature.is_some()
+            && !same_params(ev.kept_signature, ev.dup_signature)
+        {
+            return false;
+        }
+        // A callable pair where BOTH sides measured a body is not a
+        // decl/def pair (a declaration has no body): two bodied
+        // definitions stay unexplained.
+        !(ev.kept_decisions.is_some() && ev.dup_decisions.is_some())
+    } else {
+        // Same file: a declaration inside a header and its inline
+        // definition later in the same header. Exactly one side is
+        // body-less, and both sides declare the same parameter
+        // list — the body test alone would also claim a bodied
+        // overload sibling of a body-less declaration (a C++ ctor
+        // set), so the parameter list is the separating evidence.
+        matches!(k_ext, "h" | "hpp")
+            && (ev.kept_decisions.is_none() != ev.dup_decisions.is_none())
+            && same_params(ev.kept_signature, ev.dup_signature)
+    }
+}
+
+/// Classify a duplicate definition from its measured evidence, or
+/// return `None` when the evidence proves no benign class — the
+/// caller then emits the loud [`Diagnostic::MultiDefinition`].
+/// Missing evidence never classifies: a signature or cfg predicate
+/// that was not measured cannot prove a class. Rules run in order;
+/// first match wins.
+fn classify_multiplicity(ev: &MultiplicityEvidence<'_>) -> Option<MultiplicityClass> {
+    // Rule 1: declaration/definition pair.
+    if decl_def_class(ev) {
+        return Some(MultiplicityClass::DeclDef);
+    }
+    // Rule 2: variable rebinding — sequential assignments, the normal
+    // state of a script variable.
+    if ev.kept_kind == NodeKind::Variable && ev.dup_kind == NodeKind::Variable {
+        return Some(MultiplicityClass::Rebinding);
+    }
+    // Rule 3: cfg variants in one physical file — both definitions
+    // cfg-gated, with different predicates.
+    if ev.same_call {
+        if let (Some(k), Some(d)) = (ev.kept_cfg, ev.dup_cfg) {
+            if k != d {
+                return Some(MultiplicityClass::CfgVariant);
+            }
+        }
+    }
+    // Rule 4: signature-keyed multiplicity in one physical file —
+    // callable definitions whose recorded signatures differ. Gated
+    // on `same_call`: a signature-differing pair arriving across two
+    // files (the cross-package twin shape) is never an overload set.
+    if ev.same_call {
+        let callable = matches!(ev.kept_kind, NodeKind::Function | NodeKind::Method)
+            && matches!(ev.dup_kind, NodeKind::Function | NodeKind::Method);
+        if callable {
+            if let (Some(ks), Some(ds)) = (ev.kept_signature, ev.dup_signature) {
+                if ks != ds {
+                    let (_, ext) = split_file(ev.kept_file);
+                    if ext == "jl" {
+                        return Some(MultiplicityClass::Dispatch);
+                    }
+                    if OVERLOAD_EXTS.contains(&ext) {
+                        return Some(MultiplicityClass::Overload);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 impl GraphBuilder {
     /// A builder under the CODE profile — the pre-2.0 behaviour, and
     /// the default every existing caller gets.
@@ -114,6 +316,7 @@ impl GraphBuilder {
             profile,
             nodes: HashMap::new(),
             defs: HashMap::new(),
+            def_cfg: HashMap::new(),
             symbol_module: HashMap::new(),
             module_package: HashMap::new(),
             pending_imports: Vec::new(),
@@ -154,9 +357,14 @@ impl GraphBuilder {
     ///   Containment is pure hierarchy, strictly separate from dependency
     ///   edges (CODE_SCHEMA §1.4).
     /// - Symbol ids are taken verbatim from `RawSymbol.id`. A duplicate id
-    ///   (within this file or across files) yields a [`Diagnostic::MultiDefinition`];
-    ///   the first occurrence is kept and the duplicate is ignored wholesale
-    ///   (no node, no contains edge, no calls/refs recorded for it).
+    ///   (within this file or across files) yields a multiplicity
+    ///   diagnostic; the first occurrence is kept and the duplicate is
+    ///   ignored wholesale (no node, no contains edge, no calls/refs
+    ///   recorded for it). The diagnostic is a
+    ///   [`Diagnostic::ClassifiedMultiplicity`] when the two
+    ///   definitions' measured fields prove a benign class
+    ///   (CODE_SCHEMA §5.1), and the loud
+    ///   [`Diagnostic::MultiDefinition`] otherwise.
     /// - Tiers are classified by node kind in the builder (see
     ///   [`DomainProfile::tier_for`](crate::profile::DomainProfile::tier_for)):
     ///   skeleton `core`, types `recommended`, the rest
@@ -174,9 +382,17 @@ impl GraphBuilder {
         // (validate-then-apply).
         let mut seen: HashSet<&str> = HashSet::new();
         let mut is_dup = vec![false; fs.symbols.len()];
+        let mut dup_same_call = vec![false; fs.symbols.len()];
         for (i, s) in fs.symbols.iter().enumerate() {
-            if !seen.insert(s.id.as_str()) || self.defs.contains_key(&s.id) {
+            let in_defs = self.defs.contains_key(&s.id);
+            if !seen.insert(s.id.as_str()) || in_defs {
                 is_dup[i] = true;
+                // The kept definition arrived in this call exactly
+                // when it was not already registered before it — the
+                // multiplicity classifier reads this as "same physical
+                // file" (a cross-package twin, whose kept definition
+                // arrived in an earlier call, never qualifies).
+                dup_same_call[i] = !in_defs;
             }
         }
 
@@ -266,13 +482,39 @@ impl GraphBuilder {
                     line: 0,
                     column: None,
                 });
-                self.diagnostics.push(Diagnostic::MultiDefinition {
-                    symbol: s.id.clone(),
-                    locations: vec![first, loc],
-                });
+                let kept_cfg = self.def_cfg.get(&s.id).cloned().unwrap_or(None);
+                let classified = match self.nodes.get(&s.id) {
+                    Some(kept) => classify_multiplicity(&MultiplicityEvidence {
+                        kept_kind: kept.kind,
+                        kept_signature: kept.signature.as_deref(),
+                        kept_decisions: kept.decisions,
+                        kept_file: &first.file,
+                        kept_cfg: kept_cfg.as_deref(),
+                        dup_kind: s.kind,
+                        dup_signature: s.signature.as_deref(),
+                        dup_decisions: s.decisions,
+                        dup_file: &fs.file,
+                        dup_cfg: s.cfg.as_deref(),
+                        same_call: dup_same_call[i],
+                    }),
+                    None => None,
+                };
+                let locations = vec![first, loc];
+                match classified {
+                    Some(class) => self.diagnostics.push(Diagnostic::ClassifiedMultiplicity {
+                        symbol: s.id.clone(),
+                        locations,
+                        class,
+                    }),
+                    None => self.diagnostics.push(Diagnostic::MultiDefinition {
+                        symbol: s.id.clone(),
+                        locations,
+                    }),
+                }
                 continue;
             }
             self.defs.insert(s.id.clone(), loc.clone());
+            self.def_cfg.insert(s.id.clone(), s.cfg.clone());
             self.symbol_module.insert(s.id.clone(), module_id.clone());
             self.ensure_node(Node {
                 id: s.id.clone(),
@@ -361,8 +603,10 @@ impl GraphBuilder {
     /// the symbol's `id`, `kind`, `label`, loc, and measured fields are
     /// taken verbatim, the tier comes from the builder's profile, and
     /// the duplicate rule is the same as `add_file`'s — the first
-    /// registration is kept and a duplicate yields
-    /// [`Diagnostic::MultiDefinition`] naming both locations. The
+    /// registration is kept and a duplicate yields a multiplicity
+    /// diagnostic naming both locations — classified when the
+    /// measured evidence proves a benign class, else
+    /// [`Diagnostic::MultiDefinition`]. The
     /// symbol's `defines`/`refs`/`writes` name-lists are NOT resolved
     /// here (that machinery is the CODE extractor's contract); tenant
     /// extractors state their edges explicitly via
@@ -371,13 +615,39 @@ impl GraphBuilder {
         let mark = self.diagnostics.len();
         let loc = Loc { file: sym.loc_file.clone(), line: sym.line, column: sym.column };
         if let Some(first) = self.defs.get(&sym.id).cloned() {
-            self.diagnostics.push(Diagnostic::MultiDefinition {
-                symbol: sym.id.clone(),
-                locations: vec![first, loc],
-            });
+            let kept_cfg = self.def_cfg.get(&sym.id).cloned().unwrap_or(None);
+            let classified = match self.nodes.get(&sym.id) {
+                Some(kept) => classify_multiplicity(&MultiplicityEvidence {
+                    kept_kind: kept.kind,
+                    kept_signature: kept.signature.as_deref(),
+                    kept_decisions: kept.decisions,
+                    kept_file: &first.file,
+                    kept_cfg: kept_cfg.as_deref(),
+                    dup_kind: sym.kind,
+                    dup_signature: sym.signature.as_deref(),
+                    dup_decisions: sym.decisions,
+                    dup_file: &sym.loc_file,
+                    dup_cfg: sym.cfg.as_deref(),
+                    same_call: false,
+                }),
+                None => None,
+            };
+            let locations = vec![first, loc];
+            match classified {
+                Some(class) => self.diagnostics.push(Diagnostic::ClassifiedMultiplicity {
+                    symbol: sym.id.clone(),
+                    locations,
+                    class,
+                }),
+                None => self.diagnostics.push(Diagnostic::MultiDefinition {
+                    symbol: sym.id.clone(),
+                    locations,
+                }),
+            }
             return self.diagnostics[mark..].to_vec();
         }
         self.defs.insert(sym.id.clone(), loc.clone());
+        self.def_cfg.insert(sym.id.clone(), sym.cfg.clone());
         let tier = self.profile.tier_for(&sym.kind);
         self.ensure_node(Node {
             id: sym.id.clone(),
@@ -2656,6 +2926,7 @@ mod tests {
             decisions: None,
             measures: Default::default(),
             loc_file: String::new(),
+            cfg: None,
         }
     }
 
@@ -2743,6 +3014,271 @@ mod tests {
         // package + 2 modules + 2 files + 1 symbol (duplicate ignored)
         assert_eq!(g.node_count(), 6);
         assert_eq!(g.get("pkg::a::foo").unwrap().loc.line, 10);
+    }
+
+    /// A symbol with a recorded signature and/or decision count.
+    fn sym_sd(
+        id: &str,
+        kind: NodeKind,
+        line: u32,
+        sig: Option<&str>,
+        dec: Option<u32>,
+    ) -> RawSymbol {
+        let mut s = sym(id, kind, line);
+        s.signature = sig.map(|v| v.to_string());
+        s.decisions = dec;
+        s
+    }
+
+    /// A symbol with a recorded cfg predicate.
+    fn sym_cfg(id: &str, kind: NodeKind, line: u32, cfg: Option<&str>) -> RawSymbol {
+        let mut s = sym(id, kind, line);
+        s.cfg = cfg.map(|c| c.to_string());
+        s
+    }
+
+    /// The class of a single multiplicity diagnostic, or `None` when
+    /// it stayed the loud `MultiDefinition`.
+    fn only_class(diags: &[Diagnostic]) -> Option<MultiplicityClass> {
+        assert_eq!(diags.len(), 1, "expected exactly one diagnostic: {diags:?}");
+        match &diags[0] {
+            Diagnostic::ClassifiedMultiplicity { class, .. } => Some(*class),
+            Diagnostic::MultiDefinition { .. } => None,
+            other => panic!("unexpected diagnostic: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn classified_decl_def_across_header_and_source() {
+        let mut b = GraphBuilder::new();
+        let d1 = b.add_file(file(
+            "pkg",
+            "engine.h",
+            "pkg::engine",
+            vec![sym_sd("pkg::engine::render", NodeKind::Function, 13, Some("double render(int)"), None)],
+            vec![],
+            vec![],
+        ));
+        assert!(d1.is_empty());
+        let d2 = b.add_file(file(
+            "pkg",
+            "engine.c",
+            "pkg::engine",
+            vec![sym_sd("pkg::engine::render", NodeKind::Function, 16, Some("double render(int)"), Some(2))],
+            vec![],
+            vec![],
+        ));
+        assert_eq!(only_class(&d2), Some(MultiplicityClass::DeclDef));
+    }
+
+    #[test]
+    fn classified_decl_def_dts_js_pair() {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "pkg",
+            "codetopo.d.ts",
+            "pkg::codetopo",
+            vec![sym("pkg::codetopo::go", NodeKind::Method, 10)],
+            vec![],
+            vec![],
+        ));
+        let d2 = b.add_file(file(
+            "pkg",
+            "codetopo.js",
+            "pkg::codetopo",
+            vec![sym("pkg::codetopo::go", NodeKind::Method, 40)],
+            vec![],
+            vec![],
+        ));
+        assert_eq!(only_class(&d2), Some(MultiplicityClass::DeclDef));
+    }
+
+    #[test]
+    fn classified_decl_def_inline_in_same_header() {
+        let mut b = GraphBuilder::new();
+        let d = b.add_file(file(
+            "pkg",
+            "c.hpp",
+            "pkg::c",
+            vec![
+                sym_sd("pkg::c::C::open", NodeKind::Method, 20, Some("static Graph open(const string& p)"), None),
+                sym_sd("pkg::c::C::open", NodeKind::Method, 60, Some("inline Graph C::open(const string& p)"), Some(1)),
+            ],
+            vec![],
+            vec![],
+        ));
+        assert_eq!(only_class(&d), Some(MultiplicityClass::DeclDef));
+    }
+
+    #[test]
+    fn classified_overload_set_in_one_header() {
+        let mut b = GraphBuilder::new();
+        let d = b.add_file(file(
+            "pkg",
+            "c.hpp",
+            "pkg::c",
+            vec![
+                sym_sd("pkg::c::C::f", NodeKind::Method, 10, Some("void f(int)"), None),
+                sym_sd("pkg::c::C::f", NodeKind::Method, 11, Some("void f(float)"), None),
+            ],
+            vec![],
+            vec![],
+        ));
+        assert_eq!(only_class(&d), Some(MultiplicityClass::Overload));
+    }
+
+    #[test]
+    fn classified_overload_ctor_set_not_decl_def() {
+        // A body-less defaulted ctor and a bodied overload sibling:
+        // the body test alone would claim decl/def; the differing
+        // parameter list is what separates the pair.
+        let mut b = GraphBuilder::new();
+        let d = b.add_file(file(
+            "pkg",
+            "c.hpp",
+            "pkg::c",
+            vec![
+                sym_sd("pkg::c::C::C", NodeKind::Method, 10, Some("C() = default"), None),
+                sym_sd("pkg::c::C::C", NodeKind::Method, 11, Some("C(int v)"), Some(0)),
+            ],
+            vec![],
+            vec![],
+        ));
+        assert_eq!(only_class(&d), Some(MultiplicityClass::Overload));
+    }
+
+    #[test]
+    fn classified_dispatch_julia() {
+        let mut b = GraphBuilder::new();
+        let d = b.add_file(file(
+            "pkg",
+            "a.jl",
+            "pkg::a",
+            vec![
+                sym_sd("pkg::a::f", NodeKind::Function, 10, Some("f(x::Int)"), Some(0)),
+                sym_sd("pkg::a::f", NodeKind::Function, 11, Some("f(x::Float64)"), Some(0)),
+            ],
+            vec![],
+            vec![],
+        ));
+        assert_eq!(only_class(&d), Some(MultiplicityClass::Dispatch));
+    }
+
+    #[test]
+    fn classified_cfg_variant_pair() {
+        let mut b = GraphBuilder::new();
+        let d = b.add_file(file(
+            "pkg",
+            "a.rs",
+            "pkg::a",
+            vec![
+                sym_cfg("pkg::a::seal", NodeKind::Function, 10, Some("unix")),
+                sym_cfg("pkg::a::seal", NodeKind::Function, 40, Some("windows")),
+            ],
+            vec![],
+            vec![],
+        ));
+        assert_eq!(only_class(&d), Some(MultiplicityClass::CfgVariant));
+    }
+
+    #[test]
+    fn classified_rebinding_variables() {
+        let mut b = GraphBuilder::new();
+        let d = b.add_file(file(
+            "pkg",
+            "run.sh",
+            "pkg::run",
+            vec![
+                sym("pkg::run::i", NodeKind::Variable, 10),
+                sym("pkg::run::i", NodeKind::Variable, 12),
+            ],
+            vec![],
+            vec![],
+        ));
+        assert_eq!(only_class(&d), Some(MultiplicityClass::Rebinding));
+    }
+
+    #[test]
+    fn residue_identical_definitions_no_cfg() {
+        // The planted-duplicate shape: two identical definitions in
+        // one file, no cfg evidence — stays loud.
+        let mut b = GraphBuilder::new();
+        let d = b.add_file(file(
+            "pkg",
+            "dup.rs",
+            "pkg::dup",
+            vec![
+                sym_sd("pkg::dup::d", NodeKind::Function, 1, Some("pub fn d()"), Some(0)),
+                sym_sd("pkg::dup::d", NodeKind::Function, 3, Some("pub fn d()"), Some(0)),
+            ],
+            vec![],
+            vec![],
+        ));
+        assert_eq!(only_class(&d), None);
+    }
+
+    #[test]
+    fn residue_equal_cfg_predicates() {
+        let mut b = GraphBuilder::new();
+        let d = b.add_file(file(
+            "pkg",
+            "a.rs",
+            "pkg::a",
+            vec![
+                sym_cfg("pkg::a::f", NodeKind::Function, 10, Some("unix")),
+                sym_cfg("pkg::a::f", NodeKind::Function, 40, Some("unix")),
+            ],
+            vec![],
+            vec![],
+        ));
+        assert_eq!(only_class(&d), None);
+    }
+
+    #[test]
+    fn residue_cross_package_twin_shape() {
+        // Two physical files reporting the same package-relative
+        // path, arriving in two calls: signature-differing, but the
+        // pair is a namespace collision, never an overload set.
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "codetopo",
+            "src/lib.rs",
+            "codetopo",
+            vec![sym_sd("codetopo::help", NodeKind::Function, 48, Some("fn help(x: A) -> E"), Some(3))],
+            vec![],
+            vec![],
+        ));
+        let d2 = b.add_file(file(
+            "codetopo",
+            "src/lib.rs",
+            "codetopo",
+            vec![sym_sd("codetopo::help", NodeKind::Function, 56, Some("fn help(x: A) -> S"), Some(3))],
+            vec![],
+            vec![],
+        ));
+        assert_eq!(only_class(&d2), None);
+    }
+
+    #[test]
+    fn residue_both_bodied_header_source_pair() {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "pkg",
+            "engine.h",
+            "pkg::engine",
+            vec![sym_sd("pkg::engine::render", NodeKind::Function, 13, Some("double render(int)"), Some(1))],
+            vec![],
+            vec![],
+        ));
+        let d2 = b.add_file(file(
+            "pkg",
+            "engine.c",
+            "pkg::engine",
+            vec![sym_sd("pkg::engine::render", NodeKind::Function, 16, Some("double render(int)"), Some(2))],
+            vec![],
+            vec![],
+        ));
+        assert_eq!(only_class(&d2), None);
     }
 
     #[test]
