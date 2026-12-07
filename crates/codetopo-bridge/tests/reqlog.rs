@@ -259,6 +259,31 @@ async fn a_badly_signed_webhook_logs_no_event_and_no_body_content() {
 }
 
 #[tokio::test]
+async fn an_over_limit_delivery_logs_no_event() {
+    let rig = rig();
+    // One byte past the webhook route's 1 MiB bound, validly
+    // signed: the extractor refuses the body before the handler
+    // runs, so the line records the refusal and no event type.
+    let body = "x".repeat(1_048_577);
+    let signature = sign(&webhook_secret(), &body);
+    let status = rig.send(webhook_post(&body, &signature)).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+
+    let lines = rig.lines();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].contains("route=/billing/webhook status=413"),
+        "{}",
+        lines[0]
+    );
+    assert!(
+        !lines[0].contains("event="),
+        "a refused delivery contributes no event field: {}",
+        lines[0]
+    );
+}
+
+#[tokio::test]
 async fn a_verified_webhook_logs_its_event_type_and_nothing_tenant_shaped() {
     let rig = rig();
     let body = subscription_created(&planted_event(), &planted_sub());
