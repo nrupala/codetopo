@@ -25,6 +25,11 @@ use tower::ServiceExt;
 const SECRET: &str = "whsec_test_secret";
 const PRICE: &str = "price_test_hosted";
 
+/// The webhook route's body bound, pinned: http.rs's
+/// `MAX_WEBHOOK_BODY`. A deliberate change to the bound must move
+/// both, and the limit tests below fail if only one side moves.
+const WEBHOOK_BODY_LIMIT: usize = 1 << 20;
+
 struct Rig {
     app: axum::Router,
     keys: Arc<KeyStore>,
@@ -193,6 +198,50 @@ async fn a_badly_signed_delivery_is_refused_and_changes_nothing() {
     let (status, _) = post_webhook(&rig.app, &body, &stale).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(rig.keys.len(), 0, "no key may be minted by a bad delivery");
+}
+
+#[tokio::test]
+async fn an_over_limit_delivery_is_refused_before_the_handler() {
+    let rig = rig();
+    let body = "x".repeat(WEBHOOK_BODY_LIMIT + 1);
+    // A garbage signature: the refusal is the extractor's 413, not
+    // the handler's 400 — the body was refused before the handler ran.
+    let (status, _) = post_webhook(&rig.app, &body, "t=1,v1=deadbeef").await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    // A valid signature over the same body changes nothing: the
+    // refusal precedes signature verification entirely.
+    let (status, _) = post_webhook(&rig.app, &body, &sign(SECRET, &body)).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        rig.keys.len(),
+        0,
+        "no key may be minted by an over-limit delivery"
+    );
+}
+
+#[tokio::test]
+async fn a_delivery_at_the_body_limit_is_accepted_and_applied() {
+    let rig = rig();
+    // The suite's own created-event fixture, padded inside
+    // `data.object` with a field the envelope ignores, to exactly
+    // the bound: the limit is inclusive at its stated value.
+    let mut event: serde_json::Value =
+        serde_json::from_str(&subscription_created("evt_limit", "sub_LIM"))
+            .expect("the fixture parses");
+    event["data"]["object"]["pad"] = serde_json::Value::String(String::new());
+    let skeleton_len = event.to_string().len();
+    event["data"]["object"]["pad"] =
+        serde_json::Value::String("a".repeat(WEBHOOK_BODY_LIMIT - skeleton_len));
+    let body = event.to_string();
+    assert_eq!(body.len(), WEBHOOK_BODY_LIMIT);
+    let (status, response) = post_webhook(&rig.app, &body, &sign(SECRET, &body)).await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    assert!(response.contains("\"applied\""), "{response}");
+    // The replay answering "duplicate" proves the at-limit event
+    // was recorded as processed, not merely answered.
+    let (status, response) = post_webhook(&rig.app, &body, &sign(SECRET, &body)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(response.contains("\"duplicate\""), "{response}");
 }
 
 #[tokio::test]

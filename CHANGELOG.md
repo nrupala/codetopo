@@ -13,6 +13,19 @@ entries — is kept with the project's internal documentation.
 
 ## [Unreleased]
 
+- **Bridge webhook: the body bound is now proven, and the
+  signature gate is pinned at its arithmetic edge.** Stripe
+  deliveries to `POST /billing/webhook` are bounded at 1 MiB
+  before the handler runs; that bound is now covered by
+  executed tests — a delivery one byte over is refused `413`
+  before signature verification (with a garbage signature and
+  with a valid one alike, and it changes nothing), and a valid
+  delivery at exactly 1 MiB is accepted and applied. The
+  signature check also gains a regression test at the edge of
+  its timestamp tolerance: a genuinely signed delivery stamped
+  at the top of the representable range fails closed. No
+  behaviour change for legitimate deliveries.
+
 - **Rust receiver evidence: declared types resolve method calls.**
   The resolver now carries a receiver-evidence tier for Rust,
   mirroring the Python tier: a qualified path whose qualifier

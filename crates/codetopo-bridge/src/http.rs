@@ -4,11 +4,13 @@
 
 //! The bridge's HTTP surface — three routes and a health check.
 //!
-//! - `POST /billing/webhook` — Stripe's deliveries. The signature is
-//!   verified over the raw body before any JSON is trusted; an invalid
-//!   signature is a `400` and changes nothing (a `500` is reserved for
-//!   a verified event the bridge failed to apply, so Stripe retries
-//!   it — the handlers converge under retries).
+//! - `POST /billing/webhook` — Stripe's deliveries. The body is
+//!   bounded at 1 MiB before the handler runs (see
+//!   `MAX_WEBHOOK_BODY`); the signature is verified over the raw
+//!   body before any JSON is trusted; an invalid signature is a
+//!   `400` and changes nothing (a `500` is reserved for a verified
+//!   event the bridge failed to apply, so Stripe retries it — the
+//!   handlers converge under retries).
 //! - `GET /claim` — the claim page the checkout success redirect lands
 //!   on. The Payment Link redirect carries the checkout session id in
 //!   the `session` parameter (Stripe's `{CHECKOUT_SESSION_ID}`

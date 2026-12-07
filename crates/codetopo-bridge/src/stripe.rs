@@ -457,6 +457,18 @@ mod tests {
     }
 
     #[test]
+    fn a_signature_at_the_i64_timestamp_edge_fails_closed() {
+        // A genuinely signed delivery whose `t` sits at the top of
+        // the i64 range: the tolerance check must fail closed.
+        // `ts` is digits-only, so `ts <= i64::MAX`, and `now >= 0`,
+        // which bound `now - ts` inside i64 — this suite runs with
+        // overflow checks on, so the test panics if that bound
+        // ever stops holding.
+        let header = signed_header(SECRET, i64::MAX, BODY);
+        assert!(!verify_signature(SECRET, &header, BODY, NOW));
+    }
+
+    #[test]
     fn any_v1_of_several_may_match_secret_rotation() {
         let good = signed_header(SECRET, NOW, BODY);
         let v1 = good.split("v1=").nth(1).expect("v1");
