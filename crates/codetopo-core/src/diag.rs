@@ -24,12 +24,22 @@ pub enum Diagnostic {
         locations: Vec<Loc>,
     },
     /// A dependency cycle over `calls`/`imports` edges (CODE_SCHEMA §5.2).
-    /// One diagnostic per strongly-connected component (size > 1, or a
-    /// self-loop). `edge_kind` is `Calls` when any edge inside the SCC is a
-    /// calls edge, otherwise `Imports`.
+    /// One diagnostic per strongly-connected component of size > 1.
+    /// `edge_kind` is `Calls` when any edge inside the SCC is a calls
+    /// edge, otherwise `Imports`.
     Cycle {
         edge_kind: EdgeKind,
         cycle: Vec<String>,
+    },
+    /// A self-reference over `calls`/`imports` edges (CODE_SCHEMA §5.2):
+    /// a strongly-connected component of one node carrying an edge to
+    /// itself — a module importing itself, a function calling itself.
+    /// Reported as its own kind so multi-node cycles are not drowned
+    /// by self-references. `edge_kind` is the earliest closure kind
+    /// present on the node's self-edge(s).
+    SelfLoop {
+        edge_kind: EdgeKind,
+        node: String,
     },
     /// A call target that resolved to no known symbol (CODE_SCHEMA §5.3).
     /// The edge is still created — to an `external::{target}` stub — so the
@@ -89,6 +99,9 @@ impl fmt::Display for Diagnostic {
                     seq.push(first);
                 }
                 write!(f, "cycle in {} edges: {}", edge_kind, seq.join(" -> "))
+            }
+            Diagnostic::SelfLoop { edge_kind, node } => {
+                write!(f, "self-loop in {} edges: {} -> {}", edge_kind, node, node)
             }
             Diagnostic::UnresolvedCall { from, target, line } => {
                 write!(f, "unresolved call from '{}' to '{}' at line {}", from, target, line)

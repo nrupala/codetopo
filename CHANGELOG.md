@@ -13,6 +13,15 @@ entries — is kept with the project's internal documentation.
 
 ## [Unreleased]
 
+- **Diagnostics: self-references are no longer counted as cycles.**
+  A symbol that references itself — a module importing itself, a
+  function calling itself — is now reported as a `self_loop`
+  diagnostic instead of a `cycle`; the `cycle` count names only
+  multi-node dependency cycles. On this repository's own index the
+  cycle count goes from 135 to 13, with the 122 self-loops
+  reported under their own kind beside it; the total diagnostic
+  count and the graph itself are unchanged.
+
 - **Bridge webhook: the body bound is now proven, and the
   signature gate is pinned at its arithmetic edge.** Stripe
   deliveries to `POST /billing/webhook` are bounded at 1 MiB

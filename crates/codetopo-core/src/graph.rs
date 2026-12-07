@@ -596,7 +596,8 @@ impl GraphBuilder {
     ///   `defines` / `reads` / `writes` edges respectively. Heritage
     ///   claims (inherits/implements) resolve both names globally.
     /// - Cycles: Tarjan SCC over calls+imports edges; one
-    ///   [`Diagnostic::Cycle`] per SCC of size > 1 or self-loop.
+    ///   [`Diagnostic::Cycle`] per SCC of size > 1, and one
+    ///   [`Diagnostic::SelfLoop`] per size-1 SCC carrying a self-edge.
     /// - Diagnostics are deterministic: per-file processing order, then
     ///   unresolved calls sorted by (target, from), then cycles sorted by
     ///   member ids.
@@ -785,6 +786,11 @@ impl GraphBuilder {
         }
 
         // 4. Cycle detection: Tarjan SCC over calls+imports edges.
+        // A size-1 component is a self-reference, not a cycle a reader
+        // must reason about: it is emitted as Diagnostic::SelfLoop.
+        // The split stays inside this single loop — a second pass
+        // would move every self-loop behind the multi-node cycles
+        // and reorder the diagnostics stream.
         for cycle in self.find_cycles() {
             let set: HashSet<&str> = cycle.iter().map(|s| s.as_str()).collect();
             // The diagnostic names the earliest closure kind (in the
@@ -805,7 +811,14 @@ impl GraphBuilder {
                     })
                 })
                 .unwrap_or(EdgeKind::Calls);
-            self.diagnostics.push(Diagnostic::Cycle { edge_kind, cycle });
+            if cycle.len() == 1 {
+                self.diagnostics.push(Diagnostic::SelfLoop {
+                    edge_kind,
+                    node: cycle[0].clone(),
+                });
+            } else {
+                self.diagnostics.push(Diagnostic::Cycle { edge_kind, cycle });
+            }
         }
 
         // 5. Freeze: build sorted adjacency maps.
@@ -2759,6 +2772,31 @@ mod tests {
     }
 
     #[test]
+    fn self_loop_diagnostic_fires_on_self_call() {
+        // A function calling itself is a self-reference, not a cycle:
+        // exactly one SelfLoop, no Cycle.
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "t",
+            "m.rs",
+            "t::m",
+            vec![sym("t::m::a", NodeKind::Function, 1)],
+            vec![],
+            vec![call("t::m::a", "a", 2)],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(diags.len(), 1);
+        match &diags[0] {
+            Diagnostic::SelfLoop { edge_kind, node } => {
+                assert_eq!(*edge_kind, EdgeKind::Calls);
+                assert_eq!(node, "t::m::a");
+            }
+            other => panic!("expected SelfLoop, got {:?}", other),
+        }
+        assert_eq!(g.edge_count_by_kind(EdgeKind::Calls), 1);
+    }
+
+    #[test]
     fn descendants_and_ancestors_on_diamond() {
         let (g, diags) = diamond_builder().build();
         assert!(diags.is_empty());
@@ -3261,6 +3299,11 @@ mod tests {
             cycle: vec!["a".to_string(), "b".to_string()],
         };
         assert_eq!(d.to_string(), "cycle in calls edges: a -> b -> a");
+        let d = Diagnostic::SelfLoop {
+            edge_kind: EdgeKind::Calls,
+            node: "a".to_string(),
+        };
+        assert_eq!(d.to_string(), "self-loop in calls edges: a -> a");
         let d = Diagnostic::MultiDefinition {
             symbol: "s".to_string(),
             locations: vec![

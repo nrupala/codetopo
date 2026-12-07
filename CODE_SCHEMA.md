@@ -214,7 +214,10 @@ No edge kind may carry attributes outside its row. Unknown relationships are
 1. A non-external symbol is `defines`-ed in **at most one** place; violations are
    first-class diagnostics, not silent merges.
 2. Cycles in `imports`/`calls` are detected and **reported as data**; layouts must
-   not hide them.
+   not hide them. A strongly-connected component of more than one node is a
+   `cycle` diagnostic; a single node carrying an edge to itself is a
+   `self_loop` diagnostic — a self-reference is reported as its own kind, so
+   the cycle count names only cycles a reader must reason about.
 3. Every `calls` edge's target must resolve to a node or to an `external` stub;
    unresolved targets are diagnostics, not dropped edges.
 4. `contains` forms a forest (each node has at most one container).
