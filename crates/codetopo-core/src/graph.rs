@@ -84,6 +84,16 @@ pub struct GraphBuilder {
     /// different modules inside one package is a conflict and is
     /// absent here — ambiguity is refused, never ranked.
     pkg_bindings: HashMap<String, HashMap<String, String>>,
+    /// Declared type evidence carried by extractors (cycle 10,
+    /// enhancement plan item 3): consumed by
+    /// [`GraphBuilder::learn_evidence`] at build time.
+    pending_evidence: Vec<crate::emit::RawEvidence>,
+    /// (caller id, local name) → declared type text, learned from
+    /// `LocalType` / `LetCall` evidence (the R5 tier's input).
+    local_types: HashMap<(String, String), String>,
+    /// (type id, field name) → declared type text, learned from
+    /// `FieldType` evidence (the field-receiver tier's input).
+    field_types: HashMap<(String, String), String>,
     /// Chain tier switches (cycle 8, enhancement plan item 1):
     /// (Half A attribution, Half B shape collapse). Read once from
     /// `CODETOPO_CHAIN_TIER` (`on` · `a` · `b` · `off`) at builder
@@ -116,6 +126,9 @@ impl GraphBuilder {
             unresolved_reported: HashSet::new(),
             name_index: HashMap::new(),
             pkg_bindings: HashMap::new(),
+            pending_evidence: Vec::new(),
+            local_types: HashMap::new(),
+            field_types: HashMap::new(),
             chain_tier: chain_tier_from_env(),
         }
     }
@@ -319,6 +332,8 @@ impl GraphBuilder {
         }
 
         self.pending_heritage.extend(fs.heritage);
+
+        self.pending_evidence.extend(fs.evidence);
 
         for imp in fs.imports {
             if !self.is_module(&imp.from_module_id) {
@@ -647,6 +662,11 @@ impl GraphBuilder {
             }
         }
 
+        // 1b. Declared type evidence (cycle 10): learned after
+        // imports (package bindings exist) and before calls (the
+        // receiver tiers read the learned maps).
+        self.learn_evidence();
+
         // 2. Calls.
         let mut unresolved: Vec<(String, String, u32)> = Vec::new();
         let mut call_acc: HashMap<(String, String), u32> = HashMap::new();
@@ -809,6 +829,299 @@ impl GraphBuilder {
         (graph, self.diagnostics)
     }
 
+    /// Learn the declared type evidence extractors carried
+    /// (cycle 10): fold `LocalType` / `LetCall` / `FieldType`
+    /// records into `local_types` / `field_types`. Discipline:
+    /// conflicting evidence for one (caller, name) refuses the name
+    /// outright (a shadowed local is not evidence); an annotation
+    /// outranks a let-call for the same name (the annotation is the
+    /// declaration the compiler checks the initializer against);
+    /// a `LetCall` slot resolves to the callee's declared return
+    /// type, iterating to a fixpoint because a callee may itself
+    /// resolve through another local's evidence.
+    fn learn_evidence(&mut self) {
+        enum Slot {
+            Type(String),
+            Call { callee: String, unwrap: bool },
+        }
+        let mut slots: HashMap<(String, String), Slot> = HashMap::new();
+        let mut refused: HashSet<(String, String)> = HashSet::new();
+        let mut field_refused: HashSet<(String, String)> = HashSet::new();
+        for ev in std::mem::take(&mut self.pending_evidence) {
+            match ev {
+                crate::emit::RawEvidence::LocalType { from_id, name, type_name } => {
+                    let key = (from_id, name);
+                    if refused.contains(&key) {
+                        continue;
+                    }
+                    match slots.get(&key) {
+                        Some(Slot::Type(t)) if *t != type_name => {
+                            slots.remove(&key);
+                            refused.insert(key);
+                        }
+                        _ => {
+                            slots.insert(key, Slot::Type(type_name));
+                        }
+                    }
+                }
+                crate::emit::RawEvidence::LetCall { from_id, name, callee, unwrap } => {
+                    let key = (from_id, name);
+                    if refused.contains(&key) {
+                        continue;
+                    }
+                    match slots.get(&key) {
+                        Some(Slot::Type(_)) => {}
+                        Some(Slot::Call { callee: c2, unwrap: u2 })
+                            if *c2 != callee || *u2 != unwrap =>
+                        {
+                            slots.remove(&key);
+                            refused.insert(key);
+                        }
+                        _ => {
+                            slots.insert(key, Slot::Call { callee, unwrap });
+                        }
+                    }
+                }
+                crate::emit::RawEvidence::FieldType { type_id, name, type_name } => {
+                    let key = (type_id, name);
+                    if field_refused.contains(&key) {
+                        continue;
+                    }
+                    match self.field_types.get(&key) {
+                        Some(t) if *t != type_name => {
+                            self.field_types.remove(&key);
+                            field_refused.insert(key);
+                        }
+                        _ => {
+                            self.field_types.insert(key, type_name);
+                        }
+                    }
+                }
+            }
+        }
+        for _ in 0..8 {
+            let mut progress = false;
+            let keys: Vec<(String, String)> = slots.keys().cloned().collect();
+            for key in keys {
+                let (callee, unwrap) = match slots.get(&key) {
+                    Some(Slot::Call { callee, unwrap }) => (callee.clone(), *unwrap),
+                    _ => continue,
+                };
+                if let Some(id) = self.resolve(&key.0, &callee, true) {
+                    if let Some(text) = self.declared_return_type(&id, unwrap) {
+                        slots.insert(key.clone(), Slot::Type(text.clone()));
+                        self.local_types.insert(key, text);
+                        progress = true;
+                    }
+                }
+            }
+            if !progress {
+                break;
+            }
+        }
+        for (key, slot) in slots {
+            if let Slot::Type(t) = slot {
+                self.local_types.insert(key, t);
+            }
+        }
+    }
+
+    /// The declared return type of a resolved callee, read from its
+    /// recorded signature: the text after the parameter list's
+    /// `->`. `Self` is replaced by the callee's enclosing type
+    /// name. With `unwrap`, the return head must be `Result` or
+    /// `Option` and the type is its first type argument (the `?`
+    /// operator's and `.unwrap()` / `.expect(..)`'s own semantics).
+    /// `impl Trait` returns and unit returns are not evidence.
+    fn declared_return_type(&self, callee_id: &str, unwrap: bool) -> Option<String> {
+        let sig = self.nodes.get(callee_id)?.signature.as_ref()?;
+        let open = sig.find('(')?;
+        let bytes = sig.as_bytes();
+        let mut depth = 0i32;
+        let mut close = None;
+        for (i, &b) in bytes.iter().enumerate().skip(open) {
+            match b {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let rest = sig[close? + 1..].trim();
+        let ret = rest.strip_prefix("->")?.trim();
+        if ret.is_empty() || ret == "()" || ret.starts_with("impl ") {
+            return None;
+        }
+        let ret = ret.to_string();
+        // Whole-word `Self` substitution, separator-preserving.
+        let mut out = String::new();
+        let mut word = String::new();
+        let parent_label = callee_id
+            .rsplit_once("::")
+            .and_then(|(p, _)| self.nodes.get(p))
+            .map(|n| n.label.clone());
+        for c in ret.chars() {
+            if c.is_alphanumeric() || c == '_' {
+                word.push(c);
+            } else {
+                if word == "Self" {
+                    out.push_str(parent_label.as_deref()?);
+                } else {
+                    out.push_str(&word);
+                }
+                word.clear();
+                out.push(c);
+            }
+        }
+        if word == "Self" {
+            out.push_str(parent_label.as_deref()?);
+        } else {
+            out.push_str(&word);
+        }
+        let ret = out;
+        if !unwrap {
+            return Some(ret);
+        }
+        let (head, inner) = match ret.find('<') {
+            Some(i) if ret.ends_with('>') => (ret[..i].trim(), &ret[i + 1..ret.len() - 1]),
+            _ => return None,
+        };
+        let head_name = head.rsplit("::").next().unwrap_or(head);
+        if head_name != "Result" && head_name != "Option" {
+            return None;
+        }
+        let first = split_top_level_commas(inner).into_iter().next()?;
+        let first = first.trim();
+        if first.is_empty() {
+            None
+        } else {
+            Some(first.to_string())
+        }
+    }
+
+    /// The type-path step (RR0): `qualifier::member` where the
+    /// qualifier names a type. `Self` as the whole qualifier reads
+    /// the caller's nearest enclosing class (the R1 prefix walk).
+    /// The member must exist on the class as a method or function.
+    fn resolve_type_path(&self, from_id: &str, name: &str) -> Option<String> {
+        let (qual, last) = name.rsplit_once("::")?;
+        let class_id = if qual == "Self" {
+            let mut prefix = from_id;
+            loop {
+                let (parent, _) = prefix.rsplit_once("::")?;
+                if self
+                    .nodes
+                    .get(parent)
+                    .is_some_and(|n| matches!(n.kind, NodeKind::Class | NodeKind::Interface))
+                {
+                    break parent.to_string();
+                }
+                prefix = parent;
+            }
+        } else {
+            self.class_for_type_text(qual)?
+        };
+        let candidate = format!("{class_id}::{last}");
+        if self
+            .nodes
+            .get(&candidate)
+            .is_some_and(|n| matches!(n.kind, NodeKind::Method | NodeKind::Function))
+        {
+            Some(candidate)
+        } else {
+            None
+        }
+    }
+
+    /// The unique class or interface a declared type text names,
+    /// under Rust normalization ([`rust_type_candidates`]): the
+    /// first candidate (head type, then a Deref-inward candidate
+    /// for `Box`/`Rc`/`Arc`) that names exactly one class or
+    /// interface wins; a candidate naming several refuses the
+    /// whole text — ambiguity is never ranked.
+    fn class_for_type_text(&self, type_text: &str) -> Option<String> {
+        for cand in rust_type_candidates(type_text) {
+            let name = cand.rsplit("::").next().unwrap_or(&cand);
+            let empty: Vec<String> = Vec::new();
+            let ids = self.name_index.get(name).unwrap_or(&empty);
+            let mut hits: Vec<&String> = ids
+                .iter()
+                .filter(|id| {
+                    matches!(self.nodes[*id].kind, NodeKind::Class | NodeKind::Interface)
+                })
+                .filter(|id| {
+                    cand == name || **id == cand || id.ends_with(&format!("::{cand}"))
+                })
+                .collect();
+            hits.sort();
+            hits.dedup();
+            if hits.len() == 1 {
+                return Some(hits[0].clone());
+            }
+            if hits.len() > 1 {
+                return None;
+            }
+        }
+        None
+    }
+
+    /// `member` on the type a declared type text names, when the
+    /// type is unique and the member exists on it (inherent
+    /// members only — trait-provided methods are a named limit of
+    /// the receiver tiers, CODE_SCHEMA §3.1).
+    fn type_member(&self, type_text: &str, member: &str) -> Option<String> {
+        let class_id = self.class_for_type_text(type_text)?;
+        let candidate = format!("{class_id}::{member}");
+        if self
+            .nodes
+            .get(&candidate)
+            .is_some_and(|n| matches!(n.kind, NodeKind::Method | NodeKind::Function))
+        {
+            Some(candidate)
+        } else {
+            None
+        }
+    }
+
+    /// The nested-receiver form of the receiver tier (R4f):
+    /// `base.field.member` where `base` is `self` or a local whose
+    /// type is known — the field's declared type (from the type's
+    /// own definition, carried as evidence) is the receiver type.
+    fn resolve_field_receiver(&self, from_id: &str, recv: &str, last: &str) -> Option<String> {
+        let (base, field) = recv.rsplit_once('.')?;
+        if base.contains('.') || field.is_empty() {
+            return None;
+        }
+        let base_class = if base == "self" {
+            let mut prefix = from_id;
+            loop {
+                let (parent, _) = prefix.rsplit_once("::")?;
+                if self
+                    .nodes
+                    .get(parent)
+                    .is_some_and(|n| matches!(n.kind, NodeKind::Class | NodeKind::Interface))
+                {
+                    break parent.to_string();
+                }
+                prefix = parent;
+            }
+        } else if let Some(tt) = self
+            .local_types
+            .get(&(from_id.to_string(), base.to_string()))
+        {
+            self.class_for_type_text(tt)?
+        } else {
+            self.annotation_class(from_id, base)?
+        };
+        let field_type = self.field_types.get(&(base_class, field.to_string()))?;
+        self.type_member(field_type, last)
+    }
+
     /// Resolve a call/ref name to a node id:
     /// 1. exact symbol-id match;
     /// 2. qualified-name match — a name that carries its module as a
@@ -831,8 +1144,24 @@ impl GraphBuilder {
     ///    lexicographic id breaks any remaining tie;
     /// 5. `None` (caller decides: stub + diagnostic, or silent).
     fn resolve(&self, from_id: &str, name: &str, is_call: bool) -> Option<String> {
+        self.resolve_provenance(from_id, name, is_call).map(|(id, _)| id)
+    }
+
+    /// [`GraphBuilder::resolve`] with provenance: the boolean is
+    /// `true` when the answer came from an evidence-backed step
+    /// (exact id, module-qualified match, the type-path step, or a
+    /// receiver-evidence tier) and `false` when it came from the
+    /// final suffix tiers — the corpus-wide last-segment lottery.
+    /// The chain tier's suffix-match guard binds lottery answers
+    /// only; evidence answers are exempt (cycle 10).
+    fn resolve_provenance(
+        &self,
+        from_id: &str,
+        name: &str,
+        is_call: bool,
+    ) -> Option<(String, bool)> {
         if self.nodes.contains_key(name) {
-            return Some(name.to_string());
+            return Some((name.to_string(), true));
         }
         // Path-qualified names are recorded as written (`crate::config::load()`).
         // `crate` names the caller's own package root: substitute it and
@@ -849,7 +1178,7 @@ impl GraphBuilder {
             {
                 substituted = format!("{pkg}::{rest}");
                 if self.nodes.contains_key(&substituted) {
-                    return Some(substituted);
+                    return Some((substituted, true));
                 }
                 lookup = &substituted;
             }
@@ -861,7 +1190,21 @@ impl GraphBuilder {
         // symbol were both in the graph (Python `b.work()` beside
         // `b.py`).
         if let Some(resolved) = self.resolve_qualified(lookup) {
-            return Some(resolved);
+            return Some((resolved, true));
+        }
+        // Type-path step (cycle 10, RR0): a qualified name whose
+        // qualifier names a TYPE, not a module — `Store::open`,
+        // `Self::new`. The qualifier's last segment must name
+        // exactly one class or interface (a multi-segment qualifier
+        // is confirmed as an id suffix) and the member must exist
+        // on it as a method or function. Without this step such a
+        // name fell to the suffix lottery below and could land on a
+        // namesake in another package (`Store::open` resolved to an
+        // unrelated `crypto::open`).
+        if lookup.contains("::") {
+            if let Some(id) = self.resolve_type_path(from_id, lookup) {
+                return Some((id, true));
+            }
         }
         // Receiver-evidence tier (calls only): a dotted name whose
         // qualifier is not a module may still resolve on evidence the
@@ -872,7 +1215,7 @@ impl GraphBuilder {
         // as it did.
         if is_call && lookup.contains('.') {
             if let Some(id) = self.resolve_dotted_receiver(from_id, lookup) {
-                return Some(id);
+                return Some((id, true));
             }
         }
         if lookup.contains("::") {
@@ -900,12 +1243,15 @@ impl GraphBuilder {
             };
             tiers[tier].push((id, self.profile.resolve_rank(&self.nodes[id].kind)));
         }
-        tiers.iter_mut().find_map(|t| {
-            // Symbol kinds before containers, External/Doc last, then
-            // lexicographic id — fully deterministic.
-            t.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(b.0)));
-            t.first().map(|(id, _)| (*id).clone())
-        })
+        tiers
+            .iter_mut()
+            .find_map(|t| {
+                // Symbol kinds before containers, External/Doc last, then
+                // lexicographic id — fully deterministic.
+                t.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(b.0)));
+                t.first().map(|(id, _)| (*id).clone())
+            })
+            .map(|id| (id, false))
     }
 
     /// The qualified-name step of [`GraphBuilder::resolve`]: split a
@@ -966,12 +1312,44 @@ impl GraphBuilder {
     ///   unique in that module; failing that, a package-wide unique
     ///   member.
     ///
+    /// - **R5 local evidence** (cycle 10) — the receiver is a local
+    ///   whose declared type an extractor carried as evidence: a
+    ///   let annotation, or a let bound to a call whose callee's
+    ///   declared return type names the type (the builder learns
+    ///   these in [`GraphBuilder::learn_evidence`]; conflicting
+    ///   evidence for one local refuses the name).
+    /// - **R4f field evidence** (cycle 10) — the receiver is
+    ///   `self.<field>` or `<local>.<field>`: the field's declared
+    ///   type, read from the type's own definition (extractor
+    ///   field evidence), is the receiver type.
+    /// - **R4 type evidence** (cycle 10, Rust callers only) — the
+    ///   receiver text itself names exactly one class or
+    ///   interface and the member exists on it; refused when the
+    ///   receiver is one of the caller's defines (a variable,
+    ///   whatever its name).
+    ///
+    /// Rust annotation forms are normalized for R2/R5/R4 alike
+    /// ([`rust_type_candidates`]): references and lifetimes are
+    /// stripped, and a generic head yields its Deref-inward
+    /// candidate only for `Box` / `Rc` / `Arc`. Members are
+    /// inherent members only.
+    ///
     /// Anything else returns `None` and the stub stands: `super()`
     /// (heritage resolves after calls, so the parent class is not
-    /// yet known at this tier), chained receivers (`a.b.c`), and
-    /// call-result receivers are the named remaining limits.
+    /// yet known at this tier), chained receivers beyond one field
+    /// hop, call-result receivers, trait-provided methods (the
+    /// member must exist on the type node itself), and custom
+    /// `Deref` wrappers are the named remaining limits.
     fn resolve_dotted_receiver(&self, from_id: &str, name: &str) -> Option<String> {
         let (recv, last) = name.rsplit_once('.')?;
+        // Field receiver (cycle 10, R4f): a nested receiver
+        // (`self.field.member`, `var.field.member`) is judged by
+        // the field-evidence rule before the plain-receiver
+        // refusal below — it is the one nested form whose type is
+        // declared. Deeper chains still refuse.
+        if recv.contains('.') {
+            return self.resolve_field_receiver(from_id, recv, last);
+        }
         if recv.is_empty() || recv.contains(['.', '(', ')', '"', '\'', ' ', ':', '[', ']']) {
             return None;
         }
@@ -1002,6 +1380,20 @@ impl GraphBuilder {
             let candidate = format!("{class_id}::{last}");
             if self.nodes.contains_key(&candidate) {
                 return Some(candidate);
+            }
+        }
+        // R5 — local evidence (cycle 10): the receiver is a local
+        // whose declared type the extractor carried (a let
+        // annotation, or a let bound to a call whose callee's
+        // declared return type names it). Runs before package
+        // evidence: a local shadows a package name.
+        if let Some(type_text) = self
+            .local_types
+            .get(&(from_id.to_string(), recv.to_string()))
+            .cloned()
+        {
+            if let Some(id) = self.type_member(&type_text, last) {
+                return Some(id);
             }
         }
         // R3 — package evidence.
@@ -1040,6 +1432,28 @@ impl GraphBuilder {
                 .unwrap_or_default();
             if hits.len() == 1 {
                 return Some(hits[0].clone());
+            }
+        }
+        // R4 — type receiver (cycle 10, Rust callers only): the
+        // receiver text itself names a type — the form the Rust
+        // evidence rules produce in source (`Store.load_graph`
+        // written against a type, never a variable). Refused when
+        // the receiver is among the caller's defines (then it is a
+        // variable, whatever its name), and refused off Rust files
+        // so no other language's dotted form changes meaning.
+        if self
+            .nodes
+            .get(from_id)
+            .is_some_and(|n| n.loc.file.ends_with(".rs"))
+        {
+            let is_define = self
+                .nodes
+                .get(from_id)
+                .is_some_and(|n| n.defines.iter().any(|d| d == recv));
+            if !is_define {
+                if let Some(id) = self.type_member(recv, last) {
+                    return Some(id);
+                }
             }
         }
         None
@@ -1093,7 +1507,16 @@ impl GraphBuilder {
                 .iter()
                 .any(|p| name_part.starts_with(p))
                 || name_part.contains("::");
-            if name_part.contains('.') && name_part != head && self_like {
+            // Cycle 10: a segment whose receiver carries declared
+            // evidence (a typed local, a field, a type name) is
+            // judged by the same tiers — the restriction's purpose
+            // is refusing UNEVIDENCED receivers, and an
+            // evidence-backed resolution is not one.
+            let evidence = matches!(
+                self.resolve_provenance(from_id, &name_part, true),
+                Some((_, true))
+            );
+            if name_part.contains('.') && name_part != head && (self_like || evidence) {
                 if let Some(close) = matching_close(&chars, open) {
                     if let Some(id) = self.resolve_chain_head(from_id, &name_part) {
                         let rest: String = chars[close + 1..].iter().collect();
@@ -1121,17 +1544,22 @@ impl GraphBuilder {
         if !chain_head_valid(head) {
             return None;
         }
-        let id = self.resolve(from_id, head, true)?;
+        let (id, evidence) = self.resolve_provenance(from_id, head, true)?;
         // Suffix-match rule (cycle-8 hand-check finding): a qualified
         // or dotted head names a path; a pick whose id does not end
         // with that path is a namesake, not the callee
         // (`zip::ZipArchive::new` must not land on a fixture's
         // `Engine::new`; `tokio::task::spawn_blocking` must not land
-        // on a local `spawn_blocking`).
+        // on a local `spawn_blocking`). The rule binds the suffix
+        // lottery; an evidence-backed answer (cycle 10: a receiver
+        // tier or the type-path step read declared evidence, not a
+        // last-segment guess) is exempt — its id legitimately does
+        // not end with the written receiver path
+        // (`store.load_graph` → `…::Store::load_graph`).
         let self_like = ["self.", "self::", "Self.", "Self::", "super.", "super::", "this."]
             .iter()
             .any(|p| head.starts_with(p));
-        if !self_like && (head.contains("::") || head.contains('.')) {
+        if !evidence && !self_like && (head.contains("::") || head.contains('.')) {
             let path = head.replace('.', "::");
             if id != path && !id.ends_with(&format!("::{path}")) {
                 return None;
@@ -1212,6 +1640,16 @@ impl GraphBuilder {
                 }
             }
             let ann = ann[..cut].trim().trim_matches(['"', '\'']).trim();
+            // Rust-form annotations (cycle 10): references,
+            // lifetimes and generic wrappers are normalized by the
+            // shared candidate rule
+            // ([`GraphBuilder::class_for_type_text`]). The trigger
+            // shapes (a leading `&`, a `<`, a `::`) do not occur in
+            // the other languages' annotation forms, so their
+            // behaviour below is unchanged.
+            if ann.starts_with('&') || ann.contains('<') || ann.contains("::") {
+                return self.class_for_type_text(ann);
+            }
             if ann.is_empty() || ann.contains(['|', '[', '(', ',']) {
                 return None;
             }
@@ -1709,6 +2147,87 @@ fn chain_shape(target: &str) -> String {
 /// Bracket depth is tracked so defaults and generics — which carry
 /// commas of their own — never split a parameter in two. Returns the
 /// raw parameter segments, trimmed by the caller.
+/// Split on commas at nesting depth zero (generics, tuples and
+/// brackets nest). Used for generic argument lists.
+fn split_top_level_commas(text: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut depth = 0i32;
+    let mut cur = String::new();
+    for c in text.chars() {
+        match c {
+            '<' | '(' | '[' | '{' => depth += 1,
+            '>' | ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+        if c == ',' && depth == 0 {
+            parts.push(std::mem::take(&mut cur));
+        } else {
+            cur.push(c);
+        }
+    }
+    if !cur.is_empty() {
+        parts.push(cur);
+    }
+    parts
+}
+
+/// Candidate type names for a declared Rust type text, in
+/// evidence order: the head type first, then — only when the head
+/// is a `Box` / `Rc` / `Arc` (the std smart pointers whose `Deref`
+/// target is their type argument) — the first type argument,
+/// recursively normalized. References, `mut` and lifetimes are
+/// stripped (`&'a mut Client` → `Client`); a lifetime-generic head
+/// reduces to the head (`Node<'t>` → `Node`). Shapes that are not
+/// a single named type — unions, tuples, slices, `impl` / `dyn`
+/// forms — yield no candidates: they are refused, never guessed.
+fn rust_type_candidates(text: &str) -> Vec<String> {
+    let mut s = text.trim();
+    loop {
+        let before = s;
+        if let Some(r) = s.strip_prefix('&') {
+            s = r.trim_start();
+        }
+        if let Some(r) = s.strip_prefix("mut ") {
+            s = r.trim_start();
+        }
+        if let Some(rest) = s.strip_prefix('\'') {
+            match rest.find(|c: char| !(c.is_alphanumeric() || c == '_')) {
+                Some(i) => s = rest[i..].trim_start(),
+                None => s = "",
+            }
+        }
+        if s == before {
+            break;
+        }
+    }
+    let s = s.trim();
+    if s.is_empty()
+        || s == "Any"
+        || s.starts_with("impl ")
+        || s.starts_with("dyn ")
+        || s.contains(['|', '(', ')', '[', ']'])
+    {
+        return Vec::new();
+    }
+    let (head, inner) = match s.find('<') {
+        Some(i) if s.ends_with('>') => (s[..i].trim(), Some(&s[i + 1..s.len() - 1])),
+        _ => (s, None),
+    };
+    if head.is_empty() || head.contains(char::is_whitespace) {
+        return Vec::new();
+    }
+    let mut out = vec![head.to_string()];
+    if let Some(inner) = inner {
+        let head_name = head.rsplit("::").next().unwrap_or(head);
+        if matches!(head_name, "Box" | "Rc" | "Arc") {
+            if let Some(first) = split_top_level_commas(inner).into_iter().next() {
+                out.extend(rust_type_candidates(&first));
+            }
+        }
+    }
+    out
+}
+
 fn split_params(sig: &str) -> Vec<String> {
     let Some(open) = sig.find('(') else {
         return Vec::new();
@@ -2136,6 +2655,7 @@ mod tests {
         calls: Vec<RawCall>,
     ) -> FileSymbols {
         FileSymbols {
+            evidence: Vec::new(),
             package: package.to_string(),
             file: file.to_string(),
             module_id: module.to_string(),
@@ -3642,5 +4162,330 @@ mod tests {
             v
         };
         assert_eq!(edges(&g1), edges(&g2));
+    }
+
+    // ---- Cycle 10: the Rust receiver-evidence rules (RR0/R5/R4f/R4) ----
+
+    use crate::emit::RawEvidence;
+
+    fn store_file() -> FileSymbols {
+        file(
+            "s",
+            "lib.rs",
+            "s",
+            vec![
+                sym("s::Store", NodeKind::Class, 1),
+                sym_sig(
+                    "s::Store::open",
+                    NodeKind::Method,
+                    2,
+                    "pub fn open(p: &Path) -> Result<Self, StoreError>",
+                ),
+                sym("s::Store::load_graph", NodeKind::Method, 3),
+            ],
+            vec![],
+            vec![],
+        )
+    }
+
+    #[test]
+    fn rr0_type_path_beats_the_suffix_lottery() {
+        let mut b = GraphBuilder::new();
+        // A namesake `open` in a lexicographically earlier package:
+        // the suffix lottery would pick it; the type path must not.
+        b.add_file(file(
+            "a",
+            "lib.rs",
+            "a",
+            vec![
+                sym("a::crypto", NodeKind::Module, 1),
+                sym("a::crypto::open", NodeKind::Function, 2),
+            ],
+            vec![],
+            vec![],
+        ));
+        b.add_file(store_file());
+        b.add_file(file(
+            "c",
+            "lib.rs",
+            "c",
+            vec![sym("c::run", NodeKind::Function, 1)],
+            vec![],
+            vec![call("c::run", "Store::open", 2)],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "c::run"), vec!["s::Store::open"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn rr0_self_path_resolves_to_enclosing_class() {
+        let mut b = GraphBuilder::new();
+        b.add_file(file(
+            "s",
+            "lib.rs",
+            "s",
+            vec![
+                sym("s::Store", NodeKind::Class, 1),
+                sym("s::Store::new", NodeKind::Method, 2),
+                sym("s::Store::build", NodeKind::Method, 3),
+            ],
+            vec![],
+            vec![call("s::Store::build", "Self::new", 4)],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "s::Store::build"), vec!["s::Store::new"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn rr0_qualified_qualifier_confirms_which_type() {
+        // Two classes named Store: the bare type name is ambiguous
+        // for RR0 (it refuses and the name takes the ordinary
+        // suffix-tier treatment), but a qualified qualifier is
+        // confirmed as an id suffix and picks its own class.
+        let mut b = GraphBuilder::new();
+        for m in ["a", "b"] {
+            b.add_file(file(
+                "s",
+                "lib.rs",
+                &format!("s::{m}"),
+                vec![
+                    sym(&format!("s::{m}::Store"), NodeKind::Class, 1),
+                    sym(&format!("s::{m}::Store::open"), NodeKind::Method, 2),
+                ],
+                vec![],
+                vec![],
+            ));
+        }
+        b.add_file(file(
+            "c",
+            "lib.rs",
+            "c",
+            vec![sym("c::run", NodeKind::Function, 1)],
+            vec![],
+            vec![call("c::run", "b::Store::open", 2)],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "c::run"), vec!["s::b::Store::open"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn r5_let_annotation_resolves() {
+        let mut b = GraphBuilder::new();
+        b.add_file(store_file());
+        let mut f = file(
+            "c",
+            "lib.rs",
+            "c",
+            vec![sym("c::run", NodeKind::Function, 1)],
+            vec![],
+            vec![call("c::run", "store.load_graph", 2)],
+        );
+        f.evidence = vec![RawEvidence::LocalType {
+            from_id: "c::run".to_string(),
+            name: "store".to_string(),
+            type_name: "Store".to_string(),
+        }];
+        b.add_file(f);
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "c::run"), vec!["s::Store::load_graph"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn r5_let_call_return_type_resolves() {
+        let mut b = GraphBuilder::new();
+        b.add_file(store_file());
+        let mut f = file(
+            "c",
+            "lib.rs",
+            "c",
+            vec![sym("c::run", NodeKind::Function, 1)],
+            vec![],
+            vec![call("c::run", "store.load_graph", 2)],
+        );
+        f.evidence = vec![RawEvidence::LetCall {
+            from_id: "c::run".to_string(),
+            name: "store".to_string(),
+            callee: "Store::open".to_string(),
+            unwrap: true,
+        }];
+        b.add_file(f);
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "c::run"), vec!["s::Store::load_graph"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn r5_conflicting_evidence_refused() {
+        let mut b = GraphBuilder::new();
+        b.add_file(store_file());
+        b.add_file(file(
+            "s",
+            "other.rs",
+            "s::other",
+            vec![
+                sym("s::other::Store", NodeKind::Class, 1),
+                sym("s::other::Store::load_graph", NodeKind::Method, 2),
+            ],
+            vec![],
+            vec![],
+        ));
+        let mut f = file(
+            "c",
+            "lib.rs",
+            "c",
+            vec![sym("c::run", NodeKind::Function, 1)],
+            vec![],
+            vec![call("c::run", "store.load_graph", 2)],
+        );
+        f.evidence = vec![
+            RawEvidence::LocalType {
+                from_id: "c::run".to_string(),
+                name: "store".to_string(),
+                type_name: "Store".to_string(),
+            },
+            RawEvidence::LocalType {
+                from_id: "c::run".to_string(),
+                name: "store".to_string(),
+                type_name: "other::Store".to_string(),
+            },
+        ];
+        b.add_file(f);
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "c::run"), vec!["external::store.load_graph"]);
+        assert_eq!(unresolved_targets(&diags), vec!["store.load_graph"]);
+    }
+
+    #[test]
+    fn r4f_self_field_resolves() {
+        let mut b = GraphBuilder::new();
+        b.add_file(store_file());
+        let mut f = file(
+            "c",
+            "lib.rs",
+            "c",
+            vec![
+                sym("c::Svc", NodeKind::Class, 1),
+                sym("c::Svc::run", NodeKind::Method, 2),
+            ],
+            vec![],
+            vec![call("c::Svc::run", "self.store.load_graph", 3)],
+        );
+        f.evidence = vec![RawEvidence::FieldType {
+            type_id: "c::Svc".to_string(),
+            name: "store".to_string(),
+            type_name: "Store".to_string(),
+        }];
+        b.add_file(f);
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "c::Svc::run"), vec!["s::Store::load_graph"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn r4_type_receiver_resolves_and_define_guard_refuses() {
+        // Type receiver on a Rust file resolves.
+        let mut b = GraphBuilder::new();
+        b.add_file(store_file());
+        b.add_file(file(
+            "c",
+            "lib.rs",
+            "c",
+            vec![sym("c::run", NodeKind::Function, 1)],
+            vec![],
+            vec![call("c::run", "Store.load_graph", 2)],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "c::run"), vec!["s::Store::load_graph"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
+
+        // The same text from a caller that DEFINES `Store` (a
+        // variable with a type's name) refuses.
+        let mut b = GraphBuilder::new();
+        b.add_file(store_file());
+        let mut caller = sym("c::run", NodeKind::Function, 1);
+        caller.defines = vec!["Store".to_string()];
+        b.add_file(file(
+            "c",
+            "lib.rs",
+            "c",
+            vec![caller],
+            vec![],
+            vec![call("c::run", "Store.load_graph", 2)],
+        ));
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "c::run"), vec!["external::Store.load_graph"]);
+        assert_eq!(unresolved_targets(&diags), vec!["Store.load_graph"]);
+    }
+
+    #[test]
+    fn r2_rust_annotation_forms() {
+        // &Store and Box<Store> resolve; Vec<Store> refuses (the
+        // receiver is the Vec, not the Store).
+        for (ann, want) in [
+            ("&Store", true),
+            ("&mut Store", true),
+            ("Box<Store>", true),
+            ("Store<'a>", true),
+            ("Vec<Store>", false),
+            ("Option<Store>", false),
+        ] {
+            let mut b = GraphBuilder::new();
+            b.add_file(store_file());
+            b.add_file(file(
+                "c",
+                "lib.rs",
+                "c",
+                vec![sym_sig(
+                    "c::run",
+                    NodeKind::Function,
+                    1,
+                    &format!("pub fn run(store: {ann})"),
+                )],
+                vec![],
+                vec![call("c::run", "store.load_graph", 2)],
+            ));
+            let (g, diags) = b.build();
+            if want {
+                assert_eq!(
+                    call_targets(&g, "c::run"),
+                    vec!["s::Store::load_graph"],
+                    "annotation {ann}"
+                );
+                assert!(unresolved_targets(&diags).is_empty(), "{ann}: {diags:?}");
+            } else {
+                assert_eq!(
+                    call_targets(&g, "c::run"),
+                    vec!["external::store.load_graph"],
+                    "annotation {ann}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn chain_segment_via_local_evidence_attributes() {
+        let mut b = GraphBuilder::new();
+        b.add_file(store_file());
+        let mut f = file(
+            "c",
+            "lib.rs",
+            "c",
+            vec![sym("c::run", NodeKind::Function, 1)],
+            vec![],
+            vec![call("c::run", "store.load_graph().expect", 2)],
+        );
+        f.evidence = vec![RawEvidence::LocalType {
+            from_id: "c::run".to_string(),
+            name: "store".to_string(),
+            type_name: "Store".to_string(),
+        }];
+        b.add_file(f);
+        let (g, diags) = b.build();
+        assert_eq!(call_targets(&g, "c::run"), vec!["s::Store::load_graph"]);
+        assert!(unresolved_targets(&diags).is_empty(), "{diags:?}");
     }
 }

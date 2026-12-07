@@ -106,6 +106,7 @@ pub(crate) fn extract(
     };
     w.walk(root);
     Ok(FileSymbols {
+        evidence: Vec::new(),
         package: package.to_string(),
         file: display_path(rel_path),
         module_id,

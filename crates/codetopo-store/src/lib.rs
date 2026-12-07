@@ -1035,6 +1035,7 @@ mod tests {
     fn chain_graph() -> Graph {
         let mut b = GraphBuilder::new();
         b.add_file(FileSymbols {
+            evidence: Vec::new(),
             package: "t".to_string(),
             file: "m.rs".to_string(),
             module_id: "t::m".to_string(),
@@ -1066,6 +1067,7 @@ mod tests {
         // A different, smaller graph replaces — never unions.
         let mut b = GraphBuilder::new();
         b.add_file(FileSymbols {
+            evidence: Vec::new(),
             package: "t".to_string(),
             file: "x.rs".to_string(),
             module_id: "t::x".to_string(),
@@ -1350,6 +1352,7 @@ mod tests {
         // Build through the builder with a raw import carrying bindings.
         let mut b = GraphBuilder::new();
         b.add_file(FileSymbols {
+            evidence: Vec::new(),
             package: "p".to_string(),
             file: "a.rs".to_string(),
             module_id: "p::a".to_string(),
@@ -1480,6 +1483,7 @@ mod tests {
         measured_sym.decisions = Some(4);
         let mut builder = GraphBuilder::new();
         builder.add_file(FileSymbols {
+            evidence: Vec::new(),
             package: "pkg".to_string(),
             file: "src/m.rs".to_string(),
             module_id: "pkg::m".to_string(),
