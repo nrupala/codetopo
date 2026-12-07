@@ -968,6 +968,8 @@ paths:
         (tables, and the measured SVG when the question asked for a
         drawing), and `refused: true` with a plain refusal when the
         question maps to no chartered function — nothing is invented.
+        The body is capped at 64 KiB and unknown fields are refused,
+        both as `400 invalid_body`, after tenancy is enforced.
       parameters:
         - $ref: '#/components/parameters/IndexId'
       requestBody:
@@ -977,6 +979,7 @@ paths:
             schema:
               type: object
               required: [question]
+              additionalProperties: false
               properties:
                 question:
                   type: string

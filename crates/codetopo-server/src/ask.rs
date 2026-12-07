@@ -535,7 +535,16 @@ pub fn render_fragment(answer: &AskAnswer) -> String {
 /// Body of `POST /v1/graphs/{id}/ask`, read as raw JSON for the same
 /// reason `POST /v1/index` reads its body itself: a malformed body is
 /// answered in the API's own error vocabulary.
+/// The largest body `POST /v1/graphs/{id}/ask` will parse: the
+/// request is one plain-words question, so the bound is sized
+/// to a question (a pasted page of text is a few KiB), not to
+/// a document — far below the 2 MiB the structured ingest
+/// payloads allow. A larger body is refused `invalid_body`
+/// before it reaches the deserializer (CodeQL #84).
+const ASK_BODY_LIMIT: usize = 64 * 1024;
+
 #[derive(Debug, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct AskRequest {
     question: Option<String>,
 }
@@ -563,6 +572,11 @@ pub async fn ask(
     // the body holds, so the refusal cannot confirm the index exists
     // and no unentitled body reaches the deserializer (CodeQL #84).
     enforce_tenancy(&state, &index_id, &key)?;
+    if body.len() > ASK_BODY_LIMIT {
+        return Err(ApiError::invalid_body(&format!(
+            "request body exceeds the {ASK_BODY_LIMIT}-byte limit for this route"
+        )));
+    }
     let parsed: AskRequest = serde_json::from_slice(&body)
         .map_err(|err| ApiError::invalid_body(&format!("not valid JSON for this route: {err}")))?;
     let question = parsed

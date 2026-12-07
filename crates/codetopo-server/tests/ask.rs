@@ -152,6 +152,24 @@ async fn ask_tenancy_fires_before_body_parse() {
     assert_eq!(body["error"], json!("invalid_body"), "owner reaches the parse: {body}");
 }
 
+// The ask body is bounded and strict (CodeQL #84, cycle 9):
+// an oversized body and a body carrying an unknown field are
+// each refused 400 `invalid_body` by the owning key, before
+// any parsing of the question. The oversized question is a
+// single string past the 64 KiB route limit.
+#[tokio::test]
+async fn ask_body_is_bounded_and_strict() {
+    let harness = Harness::new();
+    let index_id = harness.index_fixture().await;
+    let big = format!("{{\"question\":\"{}\"}}", "a".repeat(128 * 1024));
+    let (status, body) = harness.ask_raw(&index_id, &big, Harness::keyed()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "oversized ask: {body}");
+    assert_eq!(body["error"], json!("invalid_body"), "oversized refusal: {body}");
+    let (status, body) = harness.ask_raw(&index_id, "{\"question\":\"hi\",\"bogus\":1}", Harness::keyed()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "unknown-field ask: {body}");
+    assert_eq!(body["error"], json!("invalid_body"), "unknown-field refusal: {body}");
+}
+
 // (2, page half) The page is served without a key — it must be, so a
 // customer can open it and paste their key — and it carries no
 // credential of its own.
