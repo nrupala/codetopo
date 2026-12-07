@@ -13,6 +13,16 @@ entries — is kept with the project's internal documentation.
 
 ## [Unreleased]
 
+- **Ask route hardened: tenancy first, bounded strict body.**
+  `POST /v1/graphs/{id}/ask` now enforces tenancy before the
+  request body is parsed, so a key that does not own the index
+  is refused `unknown_index` whatever the body holds. The body
+  is capped at 64 KiB and unknown fields are refused, both as
+  `invalid_body` — note this is a contract change for clients
+  that send extra fields alongside `question`: they are now
+  refused rather than ignored. Behaviour for a well-formed ask
+  from the owning key is unchanged.
+
 - **Chain tier: guarded attribution for chained call targets.**
   A call whose target text is a chain (`Type::open(&path).expect`,
   `load_graph_from_db(&db).map_err`) and that fails ordinary
