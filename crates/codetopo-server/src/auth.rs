@@ -47,7 +47,7 @@ use crate::keys::{parse_bearer, KeyStore};
 use crate::metering::Metering;
 use crate::reqlog;
 
-/// The authenticated `key_id`, attached to the request by [`auth_and_meter`].
+/// The authenticated `key_id`, attached to the request by `auth_and_meter`.
 ///
 /// Handlers read this to attribute work to a key. The secret is not reachable
 /// from here, and neither is any other caller's identity.
@@ -68,7 +68,7 @@ impl std::fmt::Display for KeyId {
 }
 
 /// The authenticated key's plan, attached beside [`KeyId`] by
-/// [`auth_and_meter`].
+/// `auth_and_meter`.
 ///
 /// A plan is a provisioning fact, not a secret. Handlers read it to
 /// gate the host-local `repo_path` mode to

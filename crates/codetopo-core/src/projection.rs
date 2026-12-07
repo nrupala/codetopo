@@ -12,7 +12,7 @@
 //!   call the same library function is noise the product refuses to
 //!   print.
 //! - **Directed edges:** the loaded profile's dependency edge set
-//!   (for CODE, §9's set — [`crate::coupling::is_dependency`]) as a
+//!   (for CODE, §9's set — `crate::coupling::is_dependency`) as a
 //!   *simple* graph: parallel edges collapse to one, self-loops drop.
 //! - **Community edges:** the undirected projection of the same set,
 //!   weighted by multiplicity (recorded dependency edges between the

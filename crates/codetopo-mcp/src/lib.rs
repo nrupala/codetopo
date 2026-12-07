@@ -10,7 +10,7 @@
 //! construction — §11 forbids the three from carrying their own graph logic.
 //!
 //! The wire contract is line-delimited JSON-RPC 2.0 on stdin/stdout, as the
-//! MCP stdio transport requires. [`seal_stdout`] moves the protocol to a
+//! MCP stdio transport requires. [`crate::stdio::seal_stdout`] moves the protocol to a
 //! private fd before the first call, because [`codetopo_cli::index_repo`]
 //! reports progress with `println!` and one stray line mid-frame would
 //! desynchronize the client.

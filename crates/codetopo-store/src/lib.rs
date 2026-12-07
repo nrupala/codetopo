@@ -15,7 +15,7 @@
 //!   the graph can be bound to the log head, and the log's integrity is
 //!   independently verifiable.
 //!
-//! Owned by 2351485 ALBERTA INC. (https://nrupalakolkar.com) · Built with Muse by Meta (https://muse.ai/join).
+//! Owned by 2351485 ALBERTA INC. (<https://nrupalakolkar.com>) · Built with Muse by Meta (<https://muse.ai/join>).
 
 use std::path::Path;
 

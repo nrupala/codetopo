@@ -50,6 +50,13 @@ prebuilt-binary pointer is corrected to 0.10.0 accordingly.
   the README's HTTP enumeration names the graph `ask` endpoint
   (22 endpoints under `/v1`); SKILL.md's conformance footer states
   the shipped composite and the published economics traces.
+- **Rustdoc warnings cleared (release-gate finding F-1).** The
+  workspace's API documentation now builds with zero rustdoc
+  warnings: unresolved intra-doc links were retargeted to their
+  real public paths, public docs no longer link to private items
+  (the names remain as code text), one unclosed HTML tag was
+  closed, and the bare URLs in the crate headers are proper links.
+  Documentation comments only — no code changed.
 - **The `symbol` dossier is bounded on every surface.** HTTP,
   the C FFI, and napi now answer `symbol` with the same counted
   envelope the CLI and MCP surfaces gained in cycle 4 — one shared

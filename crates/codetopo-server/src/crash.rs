@@ -47,7 +47,7 @@
 //! atomic for readers (a `.<name>.tmp-<pid>` sibling is written and
 //! synced, then renamed into place), so the bundle can never read a
 //! half-written record. Rotation keeps the newest
-//! [`MAX_RECORDS_PER_BINARY`] records per binary prefix and touches
+//! `MAX_RECORDS_PER_BINARY` records per binary prefix and touches
 //! nothing else in the directory.
 
 use std::fs;

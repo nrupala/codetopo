@@ -43,7 +43,7 @@ pub use handlers::{public_router, router, AppState};
 /// the merged router logs whatever the auth layer did not — the public
 /// routes and unmatched paths. Exactly one line per request results.
 ///
-/// Outermost of all sits the security-headers layer ([`security_headers`]):
+/// Outermost of all sits the security-headers layer (`security_headers`):
 /// the five headers the release gate's F-8 finding names, inserted into
 /// every response the assembled app emits — public pages, metered API
 /// answers, auth refusals, handler errors, and the framework's 404 —
