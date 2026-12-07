@@ -113,7 +113,7 @@ impl AppState {
     }
 }
 
-/// The tenancy gate every `/v1/graphs/:id/…` handler passes before it
+/// The tenancy gate every `/v1/graphs/{id}/…` handler passes before it
 /// touches the index (paid-path plan S1, gap G2).
 ///
 /// * No ownership record: a legacy index (written before tenancy, or
@@ -172,25 +172,25 @@ pub fn router(state: AppState) -> Router {
     // work must never be abandoned by a timer (see `index`).
     let envelope = state.envelope.clone();
     let queries = Router::new()
-        .route("/v1/graphs/:id/descendants", get(descendants))
-        .route("/v1/graphs/:id/ancestors", get(ancestors))
-        .route("/v1/graphs/:id/blast-radius", get(blast_radius))
-        .route("/v1/graphs/:id/path", get(path))
-        .route("/v1/graphs/:id/stats", get(stats))
-        .route("/v1/graphs/:id/verify", get(verify))
-        .route("/v1/graphs/:id/snapshot", get(snapshot))
-        .route("/v1/graphs/:id/neighborhood", get(neighborhood))
-        .route("/v1/graphs/:id/symbol", get(symbol))
-        .route("/v1/graphs/:id/search", get(search))
-        .route("/v1/graphs/:id/diagnostics", get(diagnostics))
-        .route("/v1/graphs/:id/rank", get(rank))
-        .route("/v1/graphs/:id/diagnose-hotspot", get(diagnose_hotspot))
-        .route("/v1/graphs/:id/diff", get(diff))
-        .route("/v1/graphs/:id/metrics", get(metrics))
-        .route("/v1/graphs/:id/communities", get(communities))
-        .route("/v1/graphs/:id/topo-sort", get(topo_sort))
-        .route("/v1/graphs/:id/render", get(render))
-        .route("/v1/graphs/:id/history", get(history))
+        .route("/v1/graphs/{id}/descendants", get(descendants))
+        .route("/v1/graphs/{id}/ancestors", get(ancestors))
+        .route("/v1/graphs/{id}/blast-radius", get(blast_radius))
+        .route("/v1/graphs/{id}/path", get(path))
+        .route("/v1/graphs/{id}/stats", get(stats))
+        .route("/v1/graphs/{id}/verify", get(verify))
+        .route("/v1/graphs/{id}/snapshot", get(snapshot))
+        .route("/v1/graphs/{id}/neighborhood", get(neighborhood))
+        .route("/v1/graphs/{id}/symbol", get(symbol))
+        .route("/v1/graphs/{id}/search", get(search))
+        .route("/v1/graphs/{id}/diagnostics", get(diagnostics))
+        .route("/v1/graphs/{id}/rank", get(rank))
+        .route("/v1/graphs/{id}/diagnose-hotspot", get(diagnose_hotspot))
+        .route("/v1/graphs/{id}/diff", get(diff))
+        .route("/v1/graphs/{id}/metrics", get(metrics))
+        .route("/v1/graphs/{id}/communities", get(communities))
+        .route("/v1/graphs/{id}/topo-sort", get(topo_sort))
+        .route("/v1/graphs/{id}/render", get(render))
+        .route("/v1/graphs/{id}/history", get(history))
         .route("/v1/schema", get(schema))
         .route_layer(axum::middleware::from_fn_with_state(
             envelope,
@@ -198,7 +198,7 @@ pub fn router(state: AppState) -> Router {
         ));
     Router::new()
         .route("/v1/index", post(index))
-        .route("/v1/graphs/:id/ask", post(crate::ask::ask))
+        .route("/v1/graphs/{id}/ask", post(crate::ask::ask))
         .merge(queries)
         .with_state(state)
 }
