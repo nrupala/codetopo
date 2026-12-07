@@ -13,6 +13,8 @@ entries — is kept with the project's internal documentation.
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-06
+
 - **Documentation re-set (2026-12-06).** This repository now
   carries the user documentation set only. Internal documents —
   design and verification records, the scale-gate record, the
