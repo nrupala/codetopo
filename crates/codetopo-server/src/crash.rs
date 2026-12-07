@@ -726,7 +726,7 @@ mod tests {
     }
 
     fn sample_record(binary: &str, message: &str) -> CrashRecord {
-        let mut r = CrashRecord::new(binary, "0.10.0", "panic", 7, message.to_string());
+        let mut r = CrashRecord::new(binary, "0.11.0", "panic", 7, message.to_string());
         r.thread = Some("worker".to_string());
         r.location = Some("src/main.rs:12:3".to_string());
         r.backtrace = Some("frame0\nframe1".to_string());
@@ -840,7 +840,7 @@ mod tests {
         let body = render(&rec);
         assert!(body.starts_with("codetopo crash record v1\n"));
         assert!(body.contains("binary: codetopo-server\n"));
-        assert!(body.contains("version: 0.10.0\n"));
+        assert!(body.contains("version: 0.11.0\n"));
         assert!(body.contains("kind: panic\n"));
         assert!(body.contains("pid: "));
         assert!(body.contains("thread: worker\n"));
@@ -928,7 +928,7 @@ mod tests {
     #[test]
     fn record_fatal_writes_fatal_exit() {
         let dir = temp_dir("fatal");
-        record_fatal("codetopo-server", "0.10.0", &dir, "startup failed");
+        record_fatal("codetopo-server", "0.11.0", &dir, "startup failed");
         let crash_dir = dir.join(CRASH_DIR_NAME);
         let mut found = false;
         for entry in fs::read_dir(&crash_dir).expect("read").flatten() {

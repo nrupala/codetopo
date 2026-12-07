@@ -304,7 +304,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "codetopo-acp"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "codetopo-cli",
  "codetopo-core",
@@ -319,7 +319,7 @@ dependencies = [
 
 [[package]]
 name = "codetopo-bridge"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "aes-gcm",
  "axum",
@@ -354,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "codetopo-cli"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "clap",
  "codetopo-core",
@@ -372,7 +372,7 @@ dependencies = [
 
 [[package]]
 name = "codetopo-core"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "leiden-rs",
  "petgraph",
@@ -384,7 +384,7 @@ dependencies = [
 
 [[package]]
 name = "codetopo-extract"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "codetopo-core",
  "codetopo-store",
@@ -415,7 +415,7 @@ dependencies = [
 
 [[package]]
 name = "codetopo-mcp"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "codetopo-cli",
  "codetopo-core",
@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "codetopo-server"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "axum",
  "base64",
@@ -469,7 +469,7 @@ dependencies = [
 
 [[package]]
 name = "codetopo-store"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "codetopo-core",
  "hex",
