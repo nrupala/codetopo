@@ -30,7 +30,7 @@
 //! ## The claim flow (how a buyer receives a key)
 //!
 //! The key store keeps only salted hashes (S1), so a key's plaintext
-//! exists exactly once: the moment [`KeyStore::issue`] returns it. The
+//! exists exactly once: the moment [`codetopo_server::keys::KeyStore::issue`] returns it. The
 //! bridge seals that plaintext with AES-256-GCM under a key that exists
 //! only in the bridge's environment (`CODETOPO_CLAIM_KEY`) and stores
 //! the ciphertext as a *delivery*, addressable by claim tokens. Two

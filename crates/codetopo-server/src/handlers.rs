@@ -70,7 +70,7 @@ const MAX_LIMIT: usize = 1000;
 /// The resolved configuration plus the tenancy store: the metering log
 /// is owned by the auth layer, which is applied around the router
 /// rather than inside it, and the key store is shared with that layer.
-/// A handler still cannot reach a secret — [`KeyStore`] exposes none;
+/// A handler still cannot reach a secret — [`crate::keys::KeyStore`] exposes none;
 /// the state holds it for exactly one number, the active-key count the
 /// ownerless-index rule turns on (see [`crate::tenancy`]). Tenancy is
 /// different — a handler *must* consult it before touching an index —

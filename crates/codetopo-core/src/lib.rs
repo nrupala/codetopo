@@ -18,7 +18,7 @@
 //!   layer): the symbol dossier of DESIGN §3, rankings, graph diffs.
 //! - [`snapshot`] — the JSON export pathway: [`snapshot::Snapshot`].
 //!
-//! Owned by 2351485 ALBERTA INC. (https://nrupalakolkar.com) · Built with Muse by Meta (https://muse.ai/join).
+//! Owned by 2351485 ALBERTA INC. (<https://nrupalakolkar.com>) · Built with Muse by Meta (<https://muse.ai/join>).
 
 pub mod centrality;
 pub mod communities;

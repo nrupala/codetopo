@@ -30,6 +30,13 @@ entries — is kept with the project's internal documentation.
   set documented for the first time; the README's HTTP
   enumeration names the graph `ask` endpoint (22 endpoints
   under `/v1`).
+- **API documentation builds clean.** The project's API
+  documentation now builds with zero warnings: references that
+  pointed nowhere were retargeted to their real targets, and
+  public pages no longer link to internal items (the names
+  remain as plain text). Documentation comments only — no
+  code changed.
+
 - **The `symbol` dossier is bounded on every surface.** HTTP,
   the C FFI, and napi now answer `symbol` with the same counted
   envelope as the CLI and MCP: each edge group bounded at

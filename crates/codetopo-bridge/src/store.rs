@@ -89,7 +89,7 @@ pub struct Entitlement {
     /// key is re-issued under this stamp, and the key-delivery email
     /// quotes this plan's limits. Rows predating tiers read back as
     /// the server's default plan (see the migration in
-    /// [`BridgeStore::init`]).
+    /// `BridgeStore::init`).
     pub plan: String,
     /// One of the `STATUS_*` constants.
     pub status: String,

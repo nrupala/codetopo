@@ -200,7 +200,7 @@ impl ValidatedRepoUrl {
 /// handed different addresses the second time (DNS rebinding). The
 /// clone therefore does not resolve again: every validated address
 /// is passed to `git` as an `http.curloptResolve` pin (see
-/// [`run_git_clone`]), so libcurl connects the checked host to a
+/// `run_git_clone`), so libcurl connects the checked host to a
 /// checked address on port 443, with TLS still verifying the URL's
 /// hostname. Residuals, stated plainly: the pin is a `git` config
 /// key, and a `git` build old enough not to know it ignores it
@@ -499,7 +499,7 @@ fn skipped_dir_name(name: &str) -> bool {
 
 /// Counts the regular files under `root` an index of this tree
 /// would be built from, symlinks not followed, directories in
-/// [`skipped_dir_name`] not entered. Stops as soon as the count
+/// `skipped_dir_name` not entered. Stops as soon as the count
 /// reaches `stop_after` — the per-index file cap's check passes
 /// `limit + 1`, so a returned `limit + 1` means "more than the
 /// limit" and the walk never pays for an exact count of a tree it
