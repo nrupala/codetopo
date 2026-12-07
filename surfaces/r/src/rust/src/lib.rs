@@ -14,6 +14,8 @@
 //! print form's JSON shape field-for-field from the same core calls
 //! (the identical approach the JavaScript napi surface takes).
 //!
+//! @codetopo-variant: r
+//!
 //! All values cross the boundary as JSON text; the R layer parses them
 //! with `jsonlite::fromJSON(..., simplifyVector = FALSE)` so absent
 //! measurements stay absent, never coerced to 0.

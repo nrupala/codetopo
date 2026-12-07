@@ -1161,3 +1161,133 @@ fn history_end_to_end_synthetic_git_history() {
     assert_eq!(value["hotspots"].as_array().expect("hotspots").len(), 0);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The variant-identity fixture: two package roots that both claim
+/// the name `codetopo` — an npm package and a Rust crate — each
+/// defining a `helper`, each with a caller of its own. `tagged`
+/// controls whether the roots carry their `@codetopo-variant`
+/// declarations.
+fn variant_fixture(workdir: &Path, tagged: bool) -> PathBuf {
+    let repo = workdir.join("repo");
+    let js = repo.join("surface-js");
+    std::fs::create_dir_all(&js).expect("create js dir");
+    std::fs::write(js.join("package.json"), "{\"name\": \"codetopo\"}\n")
+        .expect("write package.json");
+    let js_tag = if tagged {
+        "// @codetopo-variant: javascript\n"
+    } else {
+        ""
+    };
+    std::fs::write(
+        js.join("index.js"),
+        format!("{js_tag}function helper() {{\n    return 1;\n}}\n\nfunction entry() {{\n    return helper();\n}}\n"),
+    )
+    .expect("write index.js");
+    let r = repo.join("surface-r");
+    std::fs::create_dir_all(r.join("src")).expect("create r dirs");
+    std::fs::write(r.join("Cargo.toml"), "[package]\nname = \"codetopo\"\n")
+        .expect("write Cargo.toml");
+    let r_tag = if tagged { "//! @codetopo-variant: r\n//!\n" } else { "" };
+    std::fs::write(
+        r.join("src").join("lib.rs"),
+        format!("{r_tag}pub fn helper() -> u32 {{\n    1\n}}\n\npub fn entry() -> u32 {{\n    helper()\n}}\n"),
+    )
+    .expect("write lib.rs");
+    repo
+}
+
+/// The diagnostic kind tags recorded for a fixture db, in order.
+fn diagnostic_kinds(db: &Path) -> Vec<String> {
+    let value = codetopo_cli::diagnostics_value(db).expect("diagnostics value");
+    value["diagnostics"]
+        .as_array()
+        .expect("diagnostics array")
+        .iter()
+        .map(|d| {
+            d.as_object()
+                .and_then(|o| o.keys().next())
+                .expect("variant tag")
+                .clone()
+        })
+        .collect()
+}
+
+/// Declared variants separate two same-named packages: the two
+/// `helper` definitions stop colliding, each lives under its own
+/// variant identity, and each surface's caller attaches to its own
+/// surface's twin.
+#[test]
+fn declared_variants_separate_same_named_packages() {
+    let dir = workdir("variant-separation");
+    let repo = variant_fixture(&dir, true);
+    let db = dir.join("index.db");
+    let report = index_repo(&repo, &db, "fixture", None, None).expect("index variant fixture");
+    let kinds = diagnostic_kinds(&db);
+    assert!(
+        !kinds.contains(&"MultiDefinition".to_string()),
+        "declared variants dissolve the collision: {kinds:?} (report: {report:?})"
+    );
+    let graph = load_graph_from_db(&db).expect("load graph");
+    let js_helper = "codetopo@javascript::helper";
+    let r_helper = "codetopo@r::helper";
+    assert!(graph.get(js_helper).is_some(), "JS twin exists: {js_helper}");
+    assert!(graph.get(r_helper).is_some(), "R twin exists: {r_helper}");
+    // Each entry calls its own surface's helper — no cross-surface
+    // attachment, no detached caller.
+    let calls: Vec<(&str, &str)> = graph
+        .edges()
+        .filter(|e| e.kind == EdgeKind::Calls)
+        .map(|e| (e.from.as_str(), e.to.as_str()))
+        .collect();
+    assert!(
+        calls.contains(&("codetopo@javascript::entry", js_helper)),
+        "JS entry calls the JS twin: {calls:?}"
+    );
+    assert!(
+        calls.contains(&("codetopo@r::entry", r_helper)),
+        "R entry calls the R twin: {calls:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Without declarations the same fixture behaves exactly as before
+/// variants existed: one merged package, the collision loud.
+#[test]
+fn undeclared_same_named_packages_still_collide() {
+    let dir = workdir("variant-undeclared");
+    let repo = variant_fixture(&dir, false);
+    let db = dir.join("index.db");
+    index_repo(&repo, &db, "fixture", None, None).expect("index undeclared fixture");
+    let kinds = diagnostic_kinds(&db);
+    assert!(
+        kinds.contains(&"MultiDefinition".to_string()),
+        "undeclared twins still collide loudly: {kinds:?}"
+    );
+    let graph = load_graph_from_db(&db).expect("load graph");
+    assert!(graph.get("codetopo::helper").is_some(), "merged package helper");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A declaration is not a hiding place: a true duplicate inside
+/// ONE declared package is still the loud diagnostic.
+#[test]
+fn duplicate_inside_one_declared_package_still_loud() {
+    let dir = workdir("variant-true-duplicate");
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(repo.join("src")).expect("create dirs");
+    std::fs::write(repo.join("Cargo.toml"), "[package]\nname = \"codetopo\"\n")
+        .expect("write Cargo.toml");
+    std::fs::write(
+        repo.join("src").join("lib.rs"),
+        "//! @codetopo-variant: r\n\npub fn d() {}\n\npub fn d() {}\n",
+    )
+    .expect("write lib.rs");
+    let db = dir.join("index.db");
+    index_repo(&repo, &db, "fixture", None, None).expect("index duplicate fixture");
+    let kinds = diagnostic_kinds(&db);
+    assert!(
+        kinds.contains(&"MultiDefinition".to_string()),
+        "same-variant duplicate stays loud: {kinds:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

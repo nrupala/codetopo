@@ -60,6 +60,26 @@ with a stable `code` (`unknown_symbol`,
 `CORE_VERSION` and `SCHEMA_VERSION` are exported from the bound core
 itself, so a consumer can state exactly what answered.
 
+## One name, every language
+
+Codetopo is `codetopo` in every language — the name never changes
+when you move between the Rust core and a language surface, so
+porting between them never means renaming the product in your
+code. Each surface declares which variant it is in its own code's
+documentation tags; this one declares, in its crate doc:
+
+```rust
+//! @codetopo-variant: javascript
+```
+
+The indexer honours the declaration as part of the package's
+identity (`codetopo@javascript`), which keeps this surface's
+symbols distinct from another variant's in a shared index. If
+you write your own Codetopo variant, declare it the same way:
+one `@codetopo-variant: <name>` doc-comment line in your entry
+file's header, in your language's comment convention
+(CODE_SCHEMA §3.1 states the exact rules).
+
 ## Conformance
 
 The surface earns the codetopo name by reproducing the Rust core's
