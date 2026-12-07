@@ -25,7 +25,7 @@ use codetopo_bridge::service::Policy;
 use codetopo_bridge::store::BridgeStore;
 use codetopo_server::keys::KeyStore;
 use codetopo_server::reqlog::LogSink;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use tempfile::TempDir;
 use tower::ServiceExt;

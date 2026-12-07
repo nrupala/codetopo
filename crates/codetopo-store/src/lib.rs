@@ -22,7 +22,7 @@ use std::path::Path;
 use codetopo_core::profile::DomainProfile;
 use codetopo_core::snapshot::{SnapshotAuditEntry, SCHEMA_VERSION};
 use codetopo_core::{Diagnostic, Edge, Graph, Loc, Node, NodeKind, Snapshot, Tier};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
 use thiserror::Error;

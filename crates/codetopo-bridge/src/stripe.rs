@@ -18,7 +18,7 @@
 //! on every attempt) are unaffected; the event-id idempotency in
 //! [`crate::service`] remains the second wall.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;

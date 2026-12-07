@@ -18,7 +18,7 @@ use codetopo_bridge::http::{router, BridgeState};
 use codetopo_bridge::service::Policy;
 use codetopo_bridge::store::BridgeStore;
 use codetopo_server::keys::KeyStore;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use tower::ServiceExt;
 
