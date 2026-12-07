@@ -94,6 +94,31 @@ Indexing assigns each file to a **package** before extraction:
   `index.ts`, a Python package's `__init__.py`) shares the package's
   id: the package node doubles as its root module for containment
   and import resolution.
+- A directory holding several manifests is settled by precedence
+  among the manifests that yield a name — `package.json` >
+  `Cargo.toml` > `pyproject.toml` — never by walk order; a manifest
+  that yields no name does not shadow one that does.
+- **Declared variants.** A product shipped in several languages
+  keeps one name in every language, so two surfaces of one product
+  can claim the same package name. A package tells the indexer
+  which variant it is with one doc-comment line in an entry file
+  at its root — `@codetopo-variant: <variant>`, the variant
+  matching `[a-z][a-z0-9]*(-[a-z0-9]+)*` — written in its own
+  language's documentation convention. Carrier files, in
+  precedence order: `src/lib.rs`, `src/main.rs`, `lib.rs`,
+  `main.rs`, `index.ts`, `index.js`, `src/index.ts`,
+  `src/index.js`, `__init__.py`; the first carrier containing a
+  well-formed declaration decides. The tag counts only inside the
+  file's leading comment block (blank lines, comment lines, and
+  one optional shebang line, from the top; the first other line
+  ends the block), and the comment body, trimmed, must be exactly
+  the tag. A malformed tag is not a declaration. A declared
+  variant is part of the package's identity: ids begin
+  `{name}@{variant}` instead of `{name}`, so the two surfaces'
+  same-named symbols are distinct nodes in distinct packages,
+  while an undeclared package's ids are exactly what they were
+  before variants existed. The declaration is per-package, never
+  per-file: every file under the root shares the identity.
 
 Resolution is syntactic throughout, and happens at graph-build time. In brief:
 

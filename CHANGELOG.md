@@ -13,6 +13,25 @@ entries — is kept with the project's internal documentation.
 
 ## [Unreleased]
 
+- **One name in every language, told apart by a declaration.**
+  Codetopo keeps the name `codetopo` on every language surface —
+  moving between the Rust core, JavaScript, and R never means
+  renaming the product in your code. Each surface now declares
+  which variant it is with one doc-comment line in its entry
+  file (`@codetopo-variant: javascript` in the JavaScript
+  surface's crate doc, `@codetopo-variant: r` in the R surface's),
+  and the indexer treats the declaration as part of the package's
+  identity (`codetopo@javascript`, `codetopo@r`). Until now the
+  two surfaces shared one package identity, so five same-named
+  helpers collided as duplicate definitions and one surface's
+  callers attached to the other surface's helpers (23 of 47 such
+  calls). On this repository's own index the five
+  `multi_definition` diagnostics are gone (8,182 → 8,177 total,
+  every other count unchanged), each helper now exists once per
+  surface, and all 47 callers attach to their own surface's
+  helper. A package with no declaration indexes exactly as
+  before. If you write your own Codetopo variant, declare it the
+  same way — CODE_SCHEMA §3.1 states the rules.
 - **The SANSKRIT profile: Sanskrit sentences now graph as an
   anvaya.** A third embedded domain profile (`sanskrit`) reads a
   Sanskrit sentence as a dependency graph — who does what to

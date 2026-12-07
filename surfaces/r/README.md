@@ -44,6 +44,27 @@ index database path (snapshot-born handles from
 layer is stateless and loads the frozen graph from those coordinates
 per call.
 
+## One name, every language
+
+Codetopo is `codetopo` in every language — the name never changes
+when you move between R, the Rust core, and the other surfaces,
+so porting between them never means renaming the product in your
+code. Each surface declares which variant it is in its own code's
+documentation tags; this one's Rust shim declares, in its crate
+doc:
+
+```rust
+//! @codetopo-variant: r
+```
+
+The indexer honours the declaration as part of the package's
+identity (`codetopo@r`), which keeps this surface's symbols
+distinct from another variant's in a shared index. If you write
+your own Codetopo variant, declare it the same way: one
+`@codetopo-variant: <name>` doc-comment line in your entry file's
+header, in your language's comment convention (CODE_SCHEMA §3.1
+states the exact rules).
+
 ## Strictness
 
 Every function captures `...` and errors **naming** any unknown

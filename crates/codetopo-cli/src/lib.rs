@@ -111,10 +111,26 @@ fn skipped_dir_name(name: &str) -> bool {
 
 /// One discovered package: the directory a manifest lives in
 /// (relative to the repo root, empty for the root itself) and the
-/// package name that manifest declares.
+/// package identity that manifest declares: the package name,
+/// plus the variant the package declares in its own code (see
+/// [`variant_for_root`]) when it declares one.
 struct PackageRoot {
     dir: PathBuf,
     name: String,
+    variant: Option<String>,
+}
+
+impl PackageRoot {
+    /// The identity string symbol ids begin with: `{name}@{variant}`
+    /// when the package declares a variant, else `{name}` — so an
+    /// undeclared package's ids are byte-identical to what they
+    /// were before variants existed.
+    fn identity(&self) -> String {
+        match &self.variant {
+            Some(variant) => format!("{}@{}", self.name, variant),
+            None => self.name.clone(),
+        }
+    }
 }
 
 /// The `name` from a Cargo.toml's `[package]` table, or `None` when
@@ -188,6 +204,189 @@ fn pyproject_package_name(text: &str) -> Option<String> {
     None
 }
 
+/// The variant a package declares in its own code, if any.
+///
+/// A product shipped in several languages keeps ONE name in every
+/// language — the name is the constant, the language is a
+/// swappable layer — so two surfaces of one product can claim the
+/// same package name (an npm package and a Rust crate, say), and
+/// their same-named helpers collide in the index. The surfaces
+/// are told apart by a declaration each carries in its own
+/// documentation tags, in its own language's convention: one
+/// doc-comment line of the settled shape
+///
+/// ```text
+/// @codetopo-variant: <variant>
+/// ```
+///
+/// in an entry file at the package root. `<variant>` matches
+/// `[a-z][a-z0-9]*(-[a-z0-9]+)*`. The declaration is honoured as
+/// part of the package's identity (`{name}@{variant}`), so the
+/// two surfaces' helpers stop colliding — identity carried in the
+/// code, stability carried in the name.
+///
+/// The reading rules are mechanical, so any tool can verify them:
+///
+/// - Carrier files, in precedence order: `src/lib.rs`,
+///   `src/main.rs`, `lib.rs`, `main.rs`, `index.ts`, `index.js`,
+///   `src/index.ts`, `src/index.js`, `__init__.py`. The first
+///   carrier containing a well-formed declaration decides the
+///   root's variant. A declaration is per-package, never
+///   per-file: every file under the root shares the identity.
+/// - A tag counts only inside the carrier's *leading comment
+///   block*: blank lines, comment lines, and one optional shebang
+///   line, from the top of the file. The first line that is none
+///   of those ends the block (a Rust `#![...]` inner attribute is
+///   not a comment line and ends it). Comment syntax follows the
+///   file's language: `//`-family lines (`//!` and `///`
+///   included) and `/* ... */` blocks for .rs/.js/.ts, `#` lines
+///   for .py.
+/// - The comment body, trimmed, must be exactly the tag: the
+///   token, one variant, nothing else. A line carrying the token
+///   without the full shape is not a declaration and is ignored —
+///   a malformed tag therefore leaves the package undeclared and
+///   any collision stays loud as a diagnostic, never silent.
+/// - A carrier that cannot be read (missing, non-UTF-8) is
+///   absent, never an error.
+fn variant_for_root(repo: &Path, dir: &Path) -> Option<String> {
+    const CARRIERS: &[&str] = &[
+        "src/lib.rs",
+        "src/main.rs",
+        "lib.rs",
+        "main.rs",
+        "index.ts",
+        "index.js",
+        "src/index.ts",
+        "src/index.js",
+        "__init__.py",
+    ];
+    let root = repo.join(dir);
+    for carrier in CARRIERS {
+        let Ok(text) = std::fs::read_to_string(root.join(carrier)) else {
+            continue;
+        };
+        let ext = carrier.rsplit('.').next().unwrap_or("");
+        if let Some(variant) = variant_declaration(&text, ext) {
+            return Some(variant);
+        }
+    }
+    None
+}
+
+/// The variant declared in one carrier file's text, per the rules
+/// on [`variant_for_root`]. `ext` is the file extension without
+/// the dot (`"rs"`, `"js"`, `"ts"`, `"py"`).
+fn variant_declaration(text: &str, ext: &str) -> Option<String> {
+    let is_py = ext == "py";
+    let mut in_block = false;
+    for raw in text.lines() {
+        // `lines()` drops the `\n` but keeps a trailing `\r` on
+        // CRLF checkouts; the tag grammar is ASCII, so trim it.
+        let line = raw.trim_end_matches('\r');
+        let trimmed = line.trim_start();
+
+        if in_block {
+            // Inside a `/* ... */` block: an optional leading `*`
+            // (the JSDoc/Rustdoc continuation) is stripped, and a
+            // closing `*/` may trail the tag on the same line.
+            let body = trimmed.strip_prefix('*').unwrap_or(trimmed);
+            let body = body.strip_suffix("*/").unwrap_or(body);
+            if let Some(variant) = tag_in_comment_body(body) {
+                return Some(variant);
+            }
+            if trimmed.contains("*/") {
+                in_block = false;
+            }
+            continue;
+        }
+
+        if trimmed.is_empty() || (trimmed.starts_with("#!") && !trimmed.starts_with("#![")) {
+            // Blank line, or the shebang line any script entry may
+            // open with: still inside the header block. A Rust
+            // inner attribute (`#![...]`) is NOT a shebang: it is
+            // not a comment, so it ends the block below.
+            continue;
+        }
+
+        if is_py {
+            let body = trimmed.strip_prefix('#')?;
+            if let Some(variant) = tag_in_comment_body(body) {
+                return Some(variant);
+            }
+            continue;
+        }
+
+        if let Some(body) = trimmed.strip_prefix("//") {
+            if let Some(variant) = tag_in_comment_body(body) {
+                return Some(variant);
+            }
+            continue;
+        }
+
+        if let Some(rest) = trimmed.strip_prefix("/*") {
+            // A block comment opening in the header: the tag may
+            // sit on this line or on a continuation line.
+            let body = rest.strip_suffix("*/").unwrap_or(rest);
+            if let Some(variant) = tag_in_comment_body(body) {
+                return Some(variant);
+            }
+            if !rest.contains("*/") {
+                in_block = true;
+            }
+            continue;
+        }
+
+        // The first line that is neither blank, a shebang, nor a
+        // comment ends the header block.
+        return None;
+    }
+    None
+}
+
+/// A well-formed declaration in a comment body: after trimming
+/// and stripping one leading doc marker (`!` for `//!`, `/` for
+/// `///`, `*` for a block opener), the body is exactly
+/// `@codetopo-variant:` plus one variant token. Anything else —
+/// prose around the token, a malformed token, an empty token —
+/// is not a declaration.
+fn tag_in_comment_body(body: &str) -> Option<String> {
+    let body = body.trim();
+    let body = match body.strip_prefix(['!', '/', '*']) {
+        Some(rest) => rest.trim(),
+        None => body,
+    };
+    let rest = body.strip_prefix("@codetopo-variant:")?;
+    let token = rest.trim();
+    is_valid_variant(token).then(|| token.to_string())
+}
+
+/// The variant grammar: `[a-z][a-z0-9]*(-[a-z0-9]+)*`, anchored,
+/// ASCII only. Hand-scanned — the grammar is tiny, and this crate
+/// carries no regex dependency for it to borrow.
+fn is_valid_variant(token: &str) -> bool {
+    let bytes = token.as_bytes();
+    if bytes.is_empty() || !bytes[0].is_ascii_lowercase() {
+        return false;
+    }
+    let mut i = 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'-' => {
+                i += 1;
+                if i >= bytes.len() || !bytes[i].is_ascii_alphanumeric() {
+                    return false;
+                }
+                // The segment's first char is consumed by the
+                // check above; the loop consumes the rest.
+                i += 1;
+            }
+            b if b.is_ascii_lowercase() || b.is_ascii_digit() => i += 1,
+            _ => return false,
+        }
+    }
+    true
+}
+
 /// Discover the package roots of a tree: every directory holding a
 /// Cargo.toml with a `[package]` name, a package.json with a
 /// `name`, or a pyproject.toml with a `[project]`/`[tool.poetry]`
@@ -198,8 +397,16 @@ fn pyproject_package_name(text: &str) -> Option<String> {
 /// tree, so a workspace's ids named the workspace root's directory
 /// (`corpus::crates::codetopo-core::src::…`) instead of the crate
 /// (`codetopo-core::src::…`).
+///
+/// A directory holding several manifests is settled by
+/// precedence, not by walk order (which is filesystem-dependent):
+/// among the manifests that yield a name, **package.json >
+/// Cargo.toml > pyproject.toml** — the user-facing distributable
+/// manifest wins the directory. A manifest that yields no name
+/// does not shadow one that does.
 fn discover_packages(repo: &Path) -> Vec<PackageRoot> {
-    let mut roots = Vec::new();
+    // dir -> (precedence, name); the lower precedence number wins.
+    let mut by_dir: HashMap<PathBuf, (u8, String)> = HashMap::new();
     for entry in WalkDir::new(repo).into_iter().filter_entry(|e| {
         if e.file_type().is_dir() {
             e.depth() == 0 || !skipped_dir_name(&e.file_name().to_string_lossy())
@@ -212,29 +419,43 @@ fn discover_packages(repo: &Path) -> Vec<PackageRoot> {
             continue;
         }
         let file_name = entry.file_name().to_string_lossy();
-        let name = match file_name.as_ref() {
-            "Cargo.toml" => std::fs::read_to_string(entry.path())
-                .ok()
-                .and_then(|text| cargo_package_name(&text)),
+        let found = match file_name.as_ref() {
             "package.json" => std::fs::read_to_string(entry.path())
                 .ok()
-                .and_then(|text| package_json_name(&text)),
+                .and_then(|text| package_json_name(&text))
+                .map(|name| (0u8, name)),
+            "Cargo.toml" => std::fs::read_to_string(entry.path())
+                .ok()
+                .and_then(|text| cargo_package_name(&text))
+                .map(|name| (1u8, name)),
             "pyproject.toml" => std::fs::read_to_string(entry.path())
                 .ok()
-                .and_then(|text| pyproject_package_name(&text)),
+                .and_then(|text| pyproject_package_name(&text))
+                .map(|name| (2u8, name)),
             _ => None,
         };
-        if let Some(name) = name {
+        if let Some((precedence, name)) = found {
             let dir = entry
                 .path()
                 .parent()
                 .and_then(|parent| parent.strip_prefix(repo).ok())
                 .map(Path::to_path_buf)
                 .unwrap_or_default();
-            roots.push(PackageRoot { dir, name });
+            match by_dir.get(&dir) {
+                Some((held, _)) if *held <= precedence => {}
+                _ => {
+                    by_dir.insert(dir, (precedence, name));
+                }
+            }
         }
     }
-    roots
+    by_dir
+        .into_iter()
+        .map(|(dir, (_precedence, name))| {
+            let variant = variant_for_root(repo, &dir);
+            PackageRoot { dir, name, variant }
+        })
+        .collect()
 }
 
 /// Resolve a repo-relative file path to (package name, path
@@ -262,7 +483,10 @@ fn package_for_file(
 ///
 /// `package` is the fallback identity: files under a discovered
 /// manifest (Cargo.toml `[package]` / package.json `name`) belong
-/// to that package instead, with paths relative to its root.
+/// to that package's identity instead — its name, plus its
+/// declared variant when it declares one (the
+/// `@codetopo-variant` doc tag, CODE_SCHEMA §3.1) — with paths
+/// relative to its root.
 ///
 /// Prints the aggregate (CODE_SCHEMA §6 aggregate-first) and returns it.
 /// Extraction failures are non-fatal: the file is counted as failed, a
@@ -308,7 +532,10 @@ pub fn index_repo(
     //     extract contract's terms.
     let package_roots: HashMap<PathBuf, String> = discover_packages(repo)
         .into_iter()
-        .map(|root| (root.dir, root.name))
+        .map(|root| {
+            let identity = root.identity();
+            (root.dir, identity)
+        })
         .collect();
 
     // 2. Read + extract in parallel. `par_iter` over a slice preserves order
@@ -1620,5 +1847,175 @@ mod tests {
         let (pkg, rel) = package_for_file(&roots, Path::new("loose.rs"), "fb");
         assert_eq!(pkg, "fb");
         assert_eq!(rel, PathBuf::from("loose.rs"));
+    }
+
+    #[test]
+    fn variant_declaration_reads_the_doc_tag_forms() {
+        // Rust crate doc, after the SPDX header lines.
+        let rs = "// Copyright (C) 2026 X\n// SPDX-License-Identifier: AGPL-3.0-or-later\n//!\n//! @codetopo-variant: javascript\n//!\nuse std::path::Path;\n";
+        assert_eq!(
+            variant_declaration(rs, "rs").as_deref(),
+            Some("javascript")
+        );
+        // Rust /// doc on an item file.
+        assert_eq!(
+            variant_declaration("/// @codetopo-variant: r\nfn f() {}\n", "rs").as_deref(),
+            Some("r")
+        );
+        // A plain // header line carries it too.
+        assert_eq!(
+            variant_declaration("// @codetopo-variant: c\nint main;\n", "js").as_deref(),
+            Some("c")
+        );
+        // Block comment: continuation line, and same-line close.
+        assert_eq!(
+            variant_declaration("/*\n * @codetopo-variant: cpp\n */\nint x;\n", "ts").as_deref(),
+            Some("cpp")
+        );
+        assert_eq!(
+            variant_declaration("/* @codetopo-variant: cpp */\nint x;\n", "ts").as_deref(),
+            Some("cpp")
+        );
+        // Python # line, behind a shebang.
+        assert_eq!(
+            variant_declaration("#!/usr/bin/env python\n# @codetopo-variant: py\nimport os\n", "py")
+                .as_deref(),
+            Some("py")
+        );
+        // A shebang does not end a JS header either.
+        assert_eq!(
+            variant_declaration("#!/usr/bin/env node\n// @codetopo-variant: javascript\n", "js")
+                .as_deref(),
+            Some("javascript")
+        );
+        // CRLF checkouts: the trailing \r is not part of the token.
+        assert_eq!(
+            variant_declaration("//! @codetopo-variant: r\r\nuse x;\r\n", "rs").as_deref(),
+            Some("r")
+        );
+    }
+
+    #[test]
+    fn variant_declaration_rejects_everything_but_the_exact_shape() {
+        // Malformed tokens: uppercase, underscore, leading digit,
+        // trailing hyphen, empty.
+        for bad in [
+            "// @codetopo-variant: R\n",
+            "// @codetopo-variant: my_variant\n",
+            "// @codetopo-variant: 9r\n",
+            "// @codetopo-variant: r-\n",
+            "// @codetopo-variant:\n",
+            "// @codetopo-variant: \n",
+        ] {
+            assert_eq!(variant_declaration(bad, "rs"), None, "input: {bad:?}");
+        }
+        // Prose around the token is not a declaration.
+        assert_eq!(
+            variant_declaration("// see @codetopo-variant: r for details\n", "rs"),
+            None
+        );
+        assert_eq!(
+            variant_declaration("// @codetopo-variant: r is the R surface\n", "rs"),
+            None
+        );
+        // Below the header block the tag is inert text.
+        assert_eq!(
+            variant_declaration("use x;\n// @codetopo-variant: late\n", "rs"),
+            None
+        );
+        // A Rust inner attribute is not a comment line: it ends the
+        // block, so a tag after it does not count.
+        assert_eq!(
+            variant_declaration("#![allow(dead_code)]\n//! @codetopo-variant: r\n", "rs"),
+            None
+        );
+        // A malformed line does not poison the block: a later
+        // well-formed line in the same header still declares.
+        assert_eq!(
+            variant_declaration(
+                "// @codetopo-variant: Bad_Token\n// @codetopo-variant: good\n",
+                "rs"
+            )
+            .as_deref(),
+            Some("good")
+        );
+    }
+
+    #[test]
+    fn variant_grammar_edges() {
+        for good in ["r", "javascript", "a", "a1", "a-b", "a-b2-c3"] {
+            assert!(is_valid_variant(good), "expected valid: {good}");
+        }
+        for bad in ["", "A", "9a", "-a", "a-", "a--b", "a_b", "a b", "a@b"] {
+            assert!(!is_valid_variant(bad), "expected invalid: {bad}");
+        }
+    }
+
+    #[test]
+    fn package_identity_carries_the_declared_variant() {
+        let declared = PackageRoot {
+            dir: PathBuf::from("surfaces/r/src/rust"),
+            name: "codetopo".to_string(),
+            variant: Some("r".to_string()),
+        };
+        assert_eq!(declared.identity(), "codetopo@r");
+        let plain = PackageRoot {
+            dir: PathBuf::from("crates/codetopo-core"),
+            name: "codetopo-core".to_string(),
+            variant: None,
+        };
+        assert_eq!(plain.identity(), "codetopo-core");
+    }
+
+    #[test]
+    fn discovery_settles_multi_manifest_dirs_and_reads_variants() {
+        let dir = std::env::temp_dir().join(format!(
+            "codetopo-cli-discovery-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        // One dir, two manifests: package.json wins the directory.
+        let both = dir.join("both");
+        std::fs::create_dir_all(&both).expect("create both dir");
+        std::fs::write(both.join("Cargo.toml"), "[package]\nname = \"cargo-name\"\n")
+            .expect("write cargo");
+        std::fs::write(both.join("package.json"), "{\"name\": \"npm-name\"}\n")
+            .expect("write package.json");
+        // A nameless package.json does not shadow a named Cargo.toml.
+        let shadow = dir.join("shadow");
+        std::fs::create_dir_all(&shadow).expect("create shadow dir");
+        std::fs::write(shadow.join("Cargo.toml"), "[package]\nname = \"cargo-only\"\n")
+            .expect("write cargo");
+        std::fs::write(shadow.join("package.json"), "{\"private\": true}\n")
+            .expect("write nameless package.json");
+        // A declared variant rides the identity.
+        let tagged = dir.join("tagged");
+        std::fs::create_dir_all(tagged.join("src")).expect("create tagged dirs");
+        std::fs::write(tagged.join("Cargo.toml"), "[package]\nname = \"codetopo\"\n")
+            .expect("write cargo");
+        std::fs::write(
+            tagged.join("src").join("lib.rs"),
+            "//! @codetopo-variant: r\n\npub fn f() {}\n",
+        )
+        .expect("write tagged lib.rs");
+
+        let roots = discover_packages(&dir);
+        let by_dir: HashMap<PathBuf, String> = roots
+            .iter()
+            .map(|r| (r.dir.clone(), r.identity()))
+            .collect();
+        assert_eq!(
+            by_dir.get(&PathBuf::from("both")).map(String::as_str),
+            Some("npm-name")
+        );
+        assert_eq!(
+            by_dir.get(&PathBuf::from("shadow")).map(String::as_str),
+            Some("cargo-only")
+        );
+        assert_eq!(
+            by_dir.get(&PathBuf::from("tagged")).map(String::as_str),
+            Some("codetopo@r")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

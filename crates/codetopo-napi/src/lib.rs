@@ -3,6 +3,7 @@
 // Part of codetopo — Owned by 2351485 ALBERTA INC. (https://nrupalakolkar.com) · Built with Muse by Meta (https://muse.ai/join).
 
 //! codetopo-napi — the JavaScript surface (Diaspora Wave 1a).
+//! @codetopo-variant: javascript
 //!
 //! A thin napi-rs transport over [`codetopo_cli`]'s library, exactly as
 //! dossier §1.3 prescribes: the boundary exchanges CODE_SCHEMA JSON.
