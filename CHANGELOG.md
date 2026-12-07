@@ -13,6 +13,26 @@ entries — is kept with the project's internal documentation.
 
 ## [Unreleased]
 
+- **Rust receiver evidence: declared types resolve method calls.**
+  The resolver now carries a receiver-evidence tier for Rust,
+  mirroring the Python tier: a qualified path whose qualifier
+  names a type (`Store::open`) resolves to that type's member
+  instead of falling to the suffix lottery (which sent
+  `Store::open` to an unrelated `crypto::open`); a receiver's
+  declared type — a parameter annotation in Rust form
+  (`store: &Store`), a `let` binding's annotation or its
+  initializer call's declared return type, or a struct field's
+  declared type behind `self.field` / `local.field` — resolves
+  the method call to that type's member. Conflicting evidence
+  refuses the name; trait-provided methods stay unresolved (the
+  member check sees inherent members only). Measured on this
+  repository's own index, same tree before and after: unresolved
+  calls 7,939 → 7,668, external stub nodes 7,221 → 7,045, and
+  `Store::load_graph`'s blast radius 1 → 826, with all six
+  surfaces (CLI, C FFI, MCP, server, ACP, napi) now showing a
+  call path to it. A 200-sample hand-check of newly resolved
+  calls against source found zero misattributions.
+
 - **Ask route hardened: tenancy first, bounded strict body.**
   `POST /v1/graphs/{id}/ask` now enforces tenancy before the
   request body is parsed, so a key that does not own the index

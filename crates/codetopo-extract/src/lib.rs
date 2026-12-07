@@ -182,6 +182,7 @@ fn extract_doc(package: &str, rel_path: &Path) -> FileSymbols {
         format!("{}::{}", package, comps.join("::"))
     };
     FileSymbols {
+        evidence: Vec::new(),
         package: package.to_string(),
         file,
         module_id: module_id.clone(),

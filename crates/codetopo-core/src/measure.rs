@@ -673,6 +673,7 @@ mod tests {
         calls: Vec<RawCall>,
     ) -> FileSymbols {
         FileSymbols {
+            evidence: Vec::new(),
             package: package.to_string(),
             file: file.to_string(),
             module_id: module.to_string(),

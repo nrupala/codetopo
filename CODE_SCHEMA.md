@@ -99,8 +99,10 @@ Resolution is syntactic throughout, and happens at graph-build time. In brief:
 
 - Python relative imports resolve on **module-id segments**, never on file paths: the importing module's package is its module id minus the last segment — except an `__init__.py` module, whose id already is its package. One dot means that package; each further dot ascends one segment; ascending past the root yields `external::unresolved`.
 - An import target resolves, in order: the target verbatim when it is a module; the **longest module prefix** of the target; a **workspace package** named by the target's first segment (hyphen/underscore insensitive; `@scope/name` counts as one name), through the imported bindings to the defining module; otherwise an `external::` stub. An extractor's pre-applied `external::` marker means "unresolved", never a doubled prefix. Path-qualified calls resolve the same way: `crate` substitutes the caller's package root.
-- A dotted call (`obj.method(...)`) whose qualifier names no module gets one further chance before the stub: **receiver evidence** the index already carries — the receiver is a self word and the member exists on the caller's nearest enclosing class; or a parameter whose type annotation names exactly one class in the graph; or the package's own import bindings, then a package-wide unique member. Absent or ambiguous evidence keeps the stub, and the `UnresolvedCall` diagnostic says so.
-- Two limits are named, not hidden: `super()` calls and chained receivers (`a.b.c(...)`) stay unresolved at this step — the chain tier (§3.3) then applies its own guarded attribution to chained targets. Defines, reads, and writes use neither step.
+- A qualified call whose qualifier names no module gets the **type-path** step: when the qualifier's last segment names exactly one class or interface in the graph (a multi-segment qualifier must be confirmed as a suffix of the candidate's id) and the member exists on it as a method or function, the call resolves to that member (`Store::open`, `Self::new` — `Self` reads the caller's nearest enclosing class). Without this step such names fell to the suffix tiers and could land on a namesake in another package.
+- A dotted call (`obj.method(...)`) whose qualifier names no module gets one further chance before the stub: **receiver evidence** — the receiver is a self word and the member exists on the caller's nearest enclosing class; or a parameter whose type annotation names exactly one class in the graph; or a local whose declared type an extractor carried as evidence (below); or the package's own import bindings, then a package-wide unique member; or — Rust callers only — the receiver text itself names exactly one class or interface, the member exists on it, and the receiver is not one of the caller's defines. Absent or ambiguous evidence keeps the stub, and the `UnresolvedCall` diagnostic says so.
+- **Declared type evidence.** An extractor may carry declarations a receiver's type can be read from: a `let` annotation; a `let` bound to a single call (optionally under `?` or one `.unwrap()` / `.expect(…)` adapter), whose type is the callee's *declared* return type (`Self` in that declaration names the callee's own type; `?` and the adapters unwrap `Result` / `Option`); and a struct field's declared type, which types a one-hop field receiver (`self.field.method(...)`, `local.field.method(...)`). Conflicting evidence for one local refuses the name. Rust type forms are normalized for all of these: references and lifetimes are stripped, and a generic head yields a second, Deref-inward candidate only for `Box` / `Rc` / `Arc`.
+- Limits are named, not hidden: `super()` calls and chained receivers beyond one field hop stay unresolved at this step — the chain tier (§3.3) then applies its own guarded attribution to chained targets. Members are inherent members only: a trait-provided method does not resolve at this step, and neither does a method reached through a custom `Deref` wrapper. Defines, reads, and writes use neither step (reads and writes do take the type-path step, which is a name-form rule, not receiver evidence).
 
 ## 3.2 Decision points (normative enumeration)
 
@@ -155,13 +157,20 @@ or `(`, and the **suffix** is the remainder of the chain.
   Function, Method, Class, or Interface — never a Variable;
 - a qualified or dotted head's pick **ends with the head's own
   path** (suffix match): a namesake elsewhere in the graph is not
-  the callee;
+  the callee. The rule binds the suffix tiers' last-segment
+  picks; a pick that came from an evidence-backed step of §3.1
+  (an exact id, a module- or type-qualified match, a receiver
+  tier) is exempt — its id legitimately does not end with the
+  written receiver path (`store.load_graph` resolves to
+  `…::Store::load_graph`);
 - when the first chain point is a dot, a **bare** head (a single
   segment) is a receiver, not a callee, and is refused — the first
   callee of `receiver.method(...)` is a method on a type this
-  engine does not infer. The one receiver whose type is known is
-  the caller's own: the first-call-segment form is accepted for
-  `self.` / `Self.` / `super.` / `this.` receivers only;
+  engine does not infer. The receivers whose types are known are
+  the caller's own and any receiver carrying §3.1 evidence: the
+  first-call-segment form is accepted for `self.` / `Self.` /
+  `super.` / `this.` receivers, and for a segment whose own
+  resolution is evidence-backed;
 - a bare-name pick among several callable candidates is accepted
   only on locality evidence (the pick lives in the caller's module
   or package) or when the head is the exact id — a global pick

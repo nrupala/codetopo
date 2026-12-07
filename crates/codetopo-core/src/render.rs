@@ -820,6 +820,7 @@ mod tests {
             .collect();
         let mut builder = GraphBuilder::new();
         builder.add_file(FileSymbols {
+            evidence: Vec::new(),
             package: "p".into(),
             file: "f.rs".into(),
             module_id: "m".into(),
