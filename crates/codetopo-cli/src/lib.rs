@@ -1072,6 +1072,7 @@ pub fn load_diagnostics_from_db(db_path: &Path) -> Result<Vec<Diagnostic>, CliEr
 fn diagnostic_kind_name(diag: &Diagnostic) -> &'static str {
     match diag {
         Diagnostic::MultiDefinition { .. } => "multi_definition",
+        Diagnostic::ClassifiedMultiplicity { .. } => "classified_multiplicity",
         Diagnostic::Cycle { .. } => "cycle",
         Diagnostic::SelfLoop { .. } => "self_loop",
         Diagnostic::UnresolvedCall { .. } => "unresolved_call",

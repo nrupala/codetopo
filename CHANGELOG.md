@@ -13,6 +13,24 @@ entries — is kept with the project's internal documentation.
 
 ## [Unreleased]
 
+- **Diagnostics: proven-benign multiplicities are no longer counted
+  as duplicate definitions.** A symbol defined in more than one
+  place is now classified when the two definitions' measured fields
+  prove a benign mechanism — a declaration/definition pair
+  (`decl_def`), a signature-keyed overload set (`overload`), Julia
+  multiple dispatch (`dispatch`), a Rust cfg-variant pair
+  (`cfg_variant`), or a variable rebinding (`rebinding`) — and is
+  reported as a `classified_multiplicity` diagnostic naming its
+  class. Only an unexplained multiplicity remains a
+  `multi_definition`. On this repository's own index the
+  multi-definition count goes from 101 to 5, with 96 multiplicities
+  classified beside it (40 declaration/definition pairs, 11 overload
+  sets, 6 dispatch sets, 1 cfg-variant pair, 38 rebindings); the 5
+  that remain are one genuine finding — two crates claiming the
+  same package name, whose identically-named helpers the graph
+  cannot tell apart. The total diagnostic count and the graph
+  itself are unchanged.
+
 - **Diagnostics: self-references are no longer counted as cycles.**
   A symbol that references itself — a module importing itself, a
   function calling itself — is now reported as a `self_loop`

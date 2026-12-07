@@ -70,6 +70,58 @@ pub(crate) fn extract(
 
 /// `src/net.rs` → `{pkg}::net`; `src/lib.rs`/`src/mod.rs` → parent;
 /// `src/main.rs` → `{pkg}::main`; `src/a/b.rs` → `{pkg}::a::b`.
+/// The combined `#[cfg(...)]` predicate gating an item, or `None`
+/// when the item carries no plain cfg attribute. Attribute items sit
+/// immediately before the item in its parent; the scan walks previous
+/// siblings across attributes and comments and stops at the first
+/// other node. Stacked cfg attributes combine with ` && ` (all of
+/// them must hold for the item to compile), sorted and deduped so
+/// the combined text is a canonical form of the predicate set.
+/// `#[cfg_attr]` is not a
+/// plain cfg and is not read — a definition gated only by cfg_attr
+/// reports no predicate, so a multiplicity involving it stays
+/// unclassified rather than classified on partial evidence.
+fn cfg_predicate(node: Node, src: &[u8]) -> Option<String> {
+    let mut preds: Vec<String> = Vec::new();
+    let mut cur = node.prev_sibling();
+    while let Some(sib) = cur {
+        match sib.kind() {
+            "attribute_item" => {
+                if let Some(text) = text_of(sib, src) {
+                    if let Some(pred) = parse_cfg_attr(text) {
+                        preds.push(pred);
+                    }
+                }
+            }
+            "line_comment" | "block_comment" => {}
+            _ => break,
+        }
+        cur = sib.prev_sibling();
+    }
+    if preds.is_empty() {
+        None
+    } else {
+        // Canonical form: source order and repetition must not
+        // matter — two definitions gated by the same predicate SET
+        // carry the same predicate text, so the builder's equality
+        // check reads the set, not the spelling.
+        preds.sort();
+        preds.dedup();
+        Some(preds.join(" && "))
+    }
+}
+
+/// Parse one attribute item's text as a plain cfg attribute:
+/// `#[cfg(unix)]` → `unix`, `#[cfg(target_os = "linux")]` →
+/// `target_os = "linux"` (whitespace collapsed). Any other attribute
+/// yields `None`.
+fn parse_cfg_attr(text: &str) -> Option<String> {
+    let inner = text.trim().strip_prefix("#[")?.strip_suffix(']')?.trim();
+    let rest = inner.strip_prefix("cfg")?.trim_start();
+    let pred = rest.strip_prefix('(')?.strip_suffix(')')?;
+    Some(pred.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
 fn module_id_for(pkg: &str, rel_path: &Path) -> String {
     let mut comps: Vec<String> = rel_path
         .components()
@@ -450,6 +502,7 @@ impl<'a> Walker<'a> {
             decisions,
             measures: Default::default(),
             loc_file: String::new(),
+            cfg: cfg_predicate(node, self.src),
         });
         self.enclosing.push(id);
         let saved = self.in_assoc;
@@ -1175,6 +1228,34 @@ type Count = u32;
                 ("mycrate::client::ping", NodeKind::Function),
             ]
         );
+    }
+
+    #[test]
+    fn rust_cfg_predicates_are_measured() {
+        let src = "#[cfg(unix)]\npub fn seal() {}\n\n#[cfg(windows)]\npub fn seal() {}\n\npub fn plain() {}\n\n#[derive(Debug)]\n#[cfg(target_os = \"linux\")]\npub fn gated() {}\n\n#[cfg_attr(test, derive(Debug))]\npub fn attr_only() {}\n";
+        let fs = extract_file("mycrate", Path::new("src/seal.rs"), src).unwrap();
+        let seals: Vec<&RawSymbol> = fs
+            .symbols
+            .iter()
+            .filter(|s| s.label == "seal")
+            .collect();
+        assert_eq!(seals.len(), 2, "both cfg variants are extracted");
+        assert_eq!(seals[0].cfg.as_deref(), Some("unix"));
+        assert_eq!(seals[1].cfg.as_deref(), Some("windows"));
+        let plain = fs.symbols.iter().find(|s| s.label == "plain").expect("plain fn");
+        assert_eq!(plain.cfg, None, "an ungated fn carries no predicate");
+        let gated = fs.symbols.iter().find(|s| s.label == "gated").expect("gated fn");
+        assert_eq!(
+            gated.cfg.as_deref(),
+            Some("target_os = \"linux\""),
+            "a cfg behind another attribute is still found"
+        );
+        let attr_only = fs
+            .symbols
+            .iter()
+            .find(|s| s.label == "attr_only")
+            .expect("cfg_attr fn");
+        assert_eq!(attr_only.cfg, None, "cfg_attr is not a plain cfg");
     }
 
     #[test]

@@ -398,6 +398,7 @@ impl<'a> Walker<'a> {
             decisions,
             measures: Default::default(),
             loc_file: String::new(),
+            cfg: None,
         });
         self.enclosing.push(id);
         let saved = self.in_assoc;

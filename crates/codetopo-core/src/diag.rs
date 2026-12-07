@@ -18,10 +18,28 @@ use crate::schema::{EdgeKind, Loc};
 pub enum Diagnostic {
     /// A non-external symbol defined in more than one place (CODE_SCHEMA §5.1).
     /// The builder keeps the first occurrence and ignores later ones;
-    /// `locations[0]` is the kept definition.
+    /// `locations[0]` is the kept definition. Emitted only when the
+    /// multiplicity matches no proven-benign class (see
+    /// [`Diagnostic::ClassifiedMultiplicity`]): an unexplained
+    /// multiplicity stays loud.
     MultiDefinition {
         symbol: String,
         locations: Vec<Loc>,
+    },
+    /// A symbol defined in more than one place whose multiplicity the
+    /// builder classified into a proven-benign class (CODE_SCHEMA
+    /// §5.1): a declaration/definition pair, a signature-keyed overload
+    /// or dispatch set, a cfg-variant pair, or a variable rebinding.
+    /// The builder still keeps the first occurrence and ignores later
+    /// ones — the classification changes the report, never the graph;
+    /// `locations[0]` is the kept definition, and `class` names the
+    /// mechanism the builder proved from the two definitions'
+    /// measured fields. A multiplicity whose evidence proves no class
+    /// is [`Diagnostic::MultiDefinition`], never this variant.
+    ClassifiedMultiplicity {
+        symbol: String,
+        locations: Vec<Loc>,
+        class: MultiplicityClass,
     },
     /// A dependency cycle over `calls`/`imports` edges (CODE_SCHEMA §5.2).
     /// One diagnostic per strongly-connected component of size > 1.
@@ -85,12 +103,70 @@ pub enum Diagnostic {
     },
 }
 
+/// The proven-benign mechanism behind a
+/// [`Diagnostic::ClassifiedMultiplicity`]. Serialized snake_case so
+/// stored diagnostics keep stable class names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MultiplicityClass {
+    /// Declaration/definition pair: a header declaration and its
+    /// source definition (C/C++ stem pair), a `.d.ts` declaration and
+    /// its `.js`/`.ts` implementation, or a declaration inside a
+    /// header and its inline definition later in the same header.
+    DeclDef,
+    /// Signature-keyed overload set in one physical file: callable
+    /// definitions of one id whose recorded signatures differ, in a
+    /// language whose files key callables by signature (C++, the
+    /// TypeScript family, Java, C#, Kotlin, Scala, Swift; for Python
+    /// the reading is the property getter/setter idiom, whose two
+    /// definitions likewise differ by signature).
+    Overload,
+    /// Julia multiple dispatch: definitions of one id in one `.jl`
+    /// file whose recorded signatures differ.
+    Dispatch,
+    /// A Rust definition pair in one file gated by different
+    /// `#[cfg(...)]` predicates (e.g. `unix` / `windows`): exactly one
+    /// of the pair compiles per target.
+    CfgVariant,
+    /// Variable rebinding: both definitions are variables — sequential
+    /// assignments in a script or test, the normal state of a script
+    /// variable rather than a duplicate definition.
+    Rebinding,
+}
+
+impl fmt::Display for MultiplicityClass {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = match self {
+            MultiplicityClass::DeclDef => "decl_def",
+            MultiplicityClass::Overload => "overload",
+            MultiplicityClass::Dispatch => "dispatch",
+            MultiplicityClass::CfgVariant => "cfg_variant",
+            MultiplicityClass::Rebinding => "rebinding",
+        };
+        f.write_str(s)
+    }
+}
+
 impl fmt::Display for Diagnostic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Diagnostic::MultiDefinition { symbol, locations } => {
                 let locs: Vec<String> = locations.iter().map(|l| l.to_string()).collect();
                 write!(f, "multi-definition of '{}': {}", symbol, locs.join(", "))
+            }
+            Diagnostic::ClassifiedMultiplicity {
+                symbol,
+                locations,
+                class,
+            } => {
+                let locs: Vec<String> = locations.iter().map(|l| l.to_string()).collect();
+                write!(
+                    f,
+                    "classified multiplicity of '{}' ({}): {}",
+                    symbol,
+                    class,
+                    locs.join(", ")
+                )
             }
             Diagnostic::Cycle { edge_kind, cycle } => {
                 // Render as a closed walk: a -> b -> a.

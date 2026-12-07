@@ -1110,6 +1110,7 @@ impl<'a> Walker<'a> {
             decisions,
             measures: Default::default(),
             loc_file: String::new(),
+            cfg: None,
             defines,
             refs,
             writes,

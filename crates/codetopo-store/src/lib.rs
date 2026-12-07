@@ -191,6 +191,7 @@ fn migrate_nodes_columns(conn: &rusqlite::Connection) -> Result<(), StoreError> 
 fn diagnostic_kind(d: &Diagnostic) -> &'static str {
     match d {
         Diagnostic::MultiDefinition { .. } => "multi_definition",
+        Diagnostic::ClassifiedMultiplicity { .. } => "classified_multiplicity",
         Diagnostic::Cycle { .. } => "cycle",
         Diagnostic::SelfLoop { .. } => "self_loop",
         Diagnostic::UnresolvedCall { .. } => "unresolved_call",
@@ -992,6 +993,7 @@ mod tests {
             decisions: None,
             measures: Default::default(),
             loc_file: String::new(),
+            cfg: None,
         }
     }
 

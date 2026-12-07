@@ -63,6 +63,7 @@ fn sym(id: &str, kind: &str, line: u32, measures: &[(&str, Value)]) -> RawSymbol
         decisions: None,
         measures: m,
         loc_file: String::new(),
+        cfg: None,
     }
 }
 

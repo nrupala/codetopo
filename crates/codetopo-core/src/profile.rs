@@ -217,9 +217,10 @@ pub struct SiblingInputs {
 pub struct WellFormednessDef {
     pub name: String,
     pub rule: String,
-    /// The core diagnostic slot: "multi_definition" | "cycle" |
-    /// "self_loop" | "unresolved_call" | "unknown_symbol" |
-    /// "invalid_attribute" | "missing_provenance".
+    /// The core diagnostic slot: "multi_definition" |
+    /// "classified_multiplicity" | "cycle" | "self_loop" |
+    /// "unresolved_call" | "unknown_symbol" | "invalid_attribute" |
+    /// "missing_provenance".
     pub diagnostic: String,
     #[serde(default)]
     pub resolvable_kinds: Vec<String>,
