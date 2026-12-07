@@ -48,6 +48,18 @@ pub const CODE_PROFILE_JSON: &str = include_str!("../../../profiles/code.profile
 pub const ENGLISH_PROFILE_JSON: &str =
     include_str!("../../../profiles/english.profile.json");
 
+/// The embedded SANSKRIT profile (profile #4): Sanskrit
+/// sentences read by a deterministic rule chain (transliteration,
+/// sandhi segmentation, lexicon candidate analyses, an
+/// agreement-fixing adapter, a named-rule reader; the companion
+/// in `tools/sanskrit-ingest` pins vidyut 0.4.0). Every relation
+/// is extracted by a named rule and carries that rule in its
+/// `rule` attr — a truths-class profile, by construction of its
+/// edge classes. Embedded beside CODE and ENGLISH so snapshots
+/// naming it restore without a file lookup.
+pub const SANSKRIT_PROFILE_JSON: &str =
+    include_str!("../../../profiles/sanskrit.profile.json");
+
 /// Provenance classes (founding spec §4.1), ordered by strength:
 /// `extracted_truth` > `sourced_fact` > `estimate` > `inference` >
 /// `declared_claim`.
@@ -530,6 +542,20 @@ impl DomainProfile {
         .clone()
     }
 
+    /// The SANSKRIT profile (profile #4), parsed once from the
+    /// embedded dictionary in `profiles/sanskrit.profile.json`.
+    pub fn sanskrit() -> std::sync::Arc<DomainProfile> {
+        static SANSKRIT: OnceLock<std::sync::Arc<DomainProfile>> = OnceLock::new();
+        SANSKRIT
+            .get_or_init(|| {
+                std::sync::Arc::new(
+                    DomainProfile::from_json(SANSKRIT_PROFILE_JSON)
+                        .expect("the embedded SANSKRIT profile validates"),
+                )
+            })
+            .clone()
+    }
+
     /// An embedded profile by id — the profiles a snapshot can name
     /// and this build can restore with no file lookup. File-loaded
     /// profiles (RA) are their own surfaces' business and are not
@@ -538,13 +564,14 @@ impl DomainProfile {
         match profile_id {
             "code" => Some(Self::code()),
             "english" => Some(Self::english()),
+            "sanskrit" => Some(Self::sanskrit()),
             _ => None,
         }
     }
 
     /// The ids [`Self::embedded`] resolves, for refusal messages.
-    pub fn embedded_ids() -> [&'static str; 2] {
-        ["code", "english"]
+    pub fn embedded_ids() -> [&'static str; 3] {
+        ["code", "english", "sanskrit"]
     }
 
     pub fn node_kind_def(&self, kind: &NodeKind) -> Option<&NodeKindDef> {
@@ -956,6 +983,53 @@ mod tests {
         assert!(DomainProfile::embedded("english").is_some());
         assert!(DomainProfile::embedded("code").is_some());
         assert!(DomainProfile::embedded("research-analyst").is_none());
+    }
+
+    #[test]
+    fn embedded_sanskrit_profile_validates() {
+        let p = DomainProfile::sanskrit();
+        assert_eq!(p.profile_id, "sanskrit");
+        assert_eq!(p.profile_version, "1.0.0");
+        assert_eq!(p.node_kinds.len(), 8);
+        assert_eq!(p.edge_kinds.len(), 16);
+        // Every sanskrit kind is extracted_truth: the relations
+        // are extracted by named rules, and containment is the
+        // chain's own segmentation — so a sanskrit graph
+        // computes graph class "truths" (section 4.3), the
+        // mirror image of the english guarantee.
+        for def in &p.edge_kinds {
+            assert_eq!(
+                def.provenance_class,
+                ProvenanceClass::ExtractedTruth,
+                "sanskrit kind {:?} must be a truth class",
+                def.name
+            );
+        }
+        let kinds: Vec<EdgeKind> =
+            p.edge_kinds.iter().map(|d| EdgeKind::new(&d.name)).collect();
+        let (class, summary) = p.graph_class_of(kinds.iter());
+        assert_eq!(class, "truths");
+        assert_eq!(summary.get("extracted_truth"), Some(&16));
+        // A relation edge names its rule at admission; the
+        // containment kind does not carry one.
+        let req = p.provenance_required_attrs(&EdgeKind::new("kartā"));
+        assert!(req.contains(&"rule"), "{req:?}");
+        let req = p.provenance_required_attrs(&EdgeKind::new("contains"));
+        assert!(req.is_empty(), "{req:?}");
+        // The three sets coincide: in a tree-shaped anvaya
+        // every relation propagates, and closure runs over the
+        // same relations.
+        for name in ["kartā", "karma", "viśeṣaṇa", "discourse"] {
+            let k = EdgeKind::new(name);
+            assert!(p.is_dependency(&k));
+            assert!(p.is_breakage(&k));
+            assert!(p.is_closure(&k));
+        }
+        assert!(!p.is_dependency(&EdgeKind::new("contains")));
+        // The render declaration rides along.
+        assert!(p.render.structure_cluster);
+        // Embedded resolution knows the profile.
+        assert!(DomainProfile::embedded("sanskrit").is_some());
     }
 
     #[test]

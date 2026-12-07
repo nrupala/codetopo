@@ -1,0 +1,1985 @@
+{
+ "schema_version": "2.0",
+ "profile_id": "sanskrit",
+ "profile_version": "1.0.0",
+ "graph_class": "truths",
+ "provenance_summary": {
+  "extracted_truth": 91
+ },
+ "nodes": [
+  {
+   "id": "heldout",
+   "kind": "document",
+   "label": "heldout",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 1
+   },
+   "tier": "core",
+   "defines": [],
+   "refs": [],
+   "attrs": {}
+  },
+  {
+   "id": "heldout:s1",
+   "kind": "sentence",
+   "label": "S1",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 1
+   },
+   "tier": "core",
+   "defines": [],
+   "refs": [],
+   "attrs": {}
+  },
+  {
+   "id": "heldout:s1:t1",
+   "kind": "indeclinable",
+   "label": "तत्र",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 1
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "तत्र",
+    "stem": "tatra",
+    "cls": "AVYAYA",
+    "subtype": "locative-adverb",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s1:t2",
+   "kind": "qualifier",
+   "label": "धर्मोपार्जितभूरिविभवः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 1
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "धर्मोपार्जितभूरिविभवः",
+    "stem": "DarmopArjitaBUriviBava",
+    "cls": "ADJ",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s1:t3",
+   "kind": "substantive",
+   "label": "वर्धमानकः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 1
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "वर्धमानकः",
+    "stem": "varDamAnaka",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": true,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s1:t4",
+   "kind": "indeclinable",
+   "label": "नाम",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 1
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "नाम",
+    "stem": "nAma",
+    "cls": "AVYAYA",
+    "subtype": "nama-marker",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s1:t5",
+   "kind": "substantive",
+   "label": "वणिक्पुत्रः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 1
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "वणिक्पुत्रः",
+    "stem": "vaRikputra",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s1:t6",
+   "kind": "predicate",
+   "label": "बभूव",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 1
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "बभूव",
+    "stem": "BU",
+    "cls": "FINVERB",
+    "vacana": "sg",
+    "person": 3,
+    "voice": "active",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s2",
+   "kind": "sentence",
+   "label": "S2",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "core",
+   "defines": [],
+   "refs": [],
+   "attrs": {}
+  },
+  {
+   "id": "heldout:s2:t1",
+   "kind": "indeclinable",
+   "label": "अथ",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अथ",
+    "stem": "aTa",
+    "cls": "AVYAYA",
+    "subtype": "discourse",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s2:t2",
+   "kind": "substantive",
+   "label": "रक्षापुरुषाः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "रक्षापुरुषाः",
+    "stem": "rakzApuruza",
+    "cls": "NOUN",
+    "vibhakti": 2,
+    "vacana": "pl",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s2:t3",
+   "kind": "indeclinable",
+   "label": "अपि",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अपि",
+    "stem": "api",
+    "cls": "AVYAYA",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s2:t4",
+   "kind": "qualifier",
+   "label": "बह्वपायम्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "बह्वपायम्",
+    "stem": "bahvapAya",
+    "cls": "ADJ",
+    "vibhakti": 2,
+    "vacana": "sg",
+    "linga": "n",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s2:t5",
+   "kind": "qualifier",
+   "label": "तद्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "तद्",
+    "stem": "tad",
+    "cls": "ADJ",
+    "vibhakti": 2,
+    "vacana": "sg",
+    "linga": "n",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s2:t6",
+   "kind": "substantive",
+   "label": "वनम्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "वनम्",
+    "stem": "vana",
+    "cls": "NOUN",
+    "vibhakti": 2,
+    "vacana": "sg",
+    "linga": "n",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s2:t7",
+   "kind": "absolutive",
+   "label": "विदित्वा",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "विदित्वा",
+    "stem": "vid",
+    "cls": "ABSOL",
+    "krt": "ktvA",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s2:t8",
+   "kind": "substantive",
+   "label": "संजीवकम्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "संजीवकम्",
+    "stem": "saMjIv",
+    "cls": "NOUN",
+    "vibhakti": 2,
+    "vacana": "sg",
+    "linga": "m",
+    "krt": "Rvu~l",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s2:t9",
+   "kind": "absolutive",
+   "label": "परित्यज्य",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "परित्यज्य",
+    "stem": "parityajya",
+    "cls": "ABSOL",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s2:t10",
+   "kind": "indeclinable",
+   "label": "पृष्ठतः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "पृष्ठतः",
+    "stem": "pfzWatas",
+    "cls": "AVYAYA",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s2:t11",
+   "kind": "absolutive",
+   "label": "गत्वा",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "गत्वा",
+    "stem": "gam",
+    "cls": "ABSOL",
+    "krt": "ktvA",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s2:t12",
+   "kind": "indeclinable",
+   "label": "अन्येद्युः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अन्येद्युः",
+    "stem": "anyedyus",
+    "cls": "AVYAYA",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s2:t13",
+   "kind": "qualifier",
+   "label": "तन्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "तन्",
+    "stem": "tad",
+    "cls": "ADJ",
+    "vibhakti": 2,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s2:t14",
+   "kind": "substantive",
+   "label": "सार्थवाहम्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "सार्थवाहम्",
+    "stem": "sArTavAha",
+    "cls": "NOUN",
+    "vibhakti": 2,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s2:t15",
+   "kind": "substantive",
+   "label": "मिथि",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "मिथि",
+    "stem": "miT",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "pl",
+    "linga": "n",
+    "krt": "kvi~p",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s2:t16",
+   "kind": "predicate",
+   "label": "आहुः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 2
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "आहुः",
+    "stem": "brU",
+    "cls": "FINVERB",
+    "vacana": "pl",
+    "person": 3,
+    "voice": "active",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s3",
+   "kind": "sentence",
+   "label": "S3",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 3
+   },
+   "tier": "core",
+   "defines": [],
+   "refs": [],
+   "attrs": {}
+  },
+  {
+   "id": "heldout:s3:t1",
+   "kind": "indeclinable",
+   "label": "अद्य",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अद्य",
+    "stem": "adya",
+    "cls": "AVYAYA",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s3:t2",
+   "kind": "substantive",
+   "label": "अस्मत्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अस्मत्",
+    "stem": "asmad",
+    "cls": "PRON",
+    "vibhakti": 5,
+    "vacana": "pl",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s3:t3",
+   "kind": "substantive",
+   "label": "स्वा",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "स्वा",
+    "stem": "sU",
+    "cls": "NOUN",
+    "vibhakti": 3,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s3:t4",
+   "kind": "substantive",
+   "label": "आमी",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "आमी",
+    "stem": "Ami",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "krt": "Rini~",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s3:t5",
+   "kind": "substantive",
+   "label": "पिंगलकः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "पिंगलकः",
+    "stem": "piMgalaka",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": true,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s3:t6",
+   "kind": "qualifier",
+   "label": "भीतः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "भीतः",
+    "stem": "BI",
+    "cls": "ADJ",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "krt": "kta",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s3:t7",
+   "kind": "qualifier",
+   "label": "भीतपरिवारः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "भीतपरिवारः",
+    "stem": "BItaparivAra",
+    "cls": "ADJ",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s3:t8",
+   "kind": "indeclinable",
+   "label": "च",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "च",
+    "stem": "ca",
+    "cls": "AVYAYA",
+    "subtype": "coordinator",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s3:t9",
+   "kind": "predicate",
+   "label": "वर्तते",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 3
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "वर्तते",
+    "stem": "vft",
+    "cls": "FINVERB",
+    "vacana": "sg",
+    "person": 3,
+    "voice": "active",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s4",
+   "kind": "sentence",
+   "label": "S4",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "core",
+   "defines": [],
+   "refs": [],
+   "attrs": {}
+  },
+  {
+   "id": "heldout:s4:t1",
+   "kind": "indeclinable",
+   "label": "अथ",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अथ",
+    "stem": "aTa",
+    "cls": "AVYAYA",
+    "subtype": "discourse",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s4:t2",
+   "kind": "indeclinable",
+   "label": "कदाचित्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "कदाचित्",
+    "stem": "kadAcit",
+    "cls": "AVYAYA",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s4:t3",
+   "kind": "substantive",
+   "label": "पिंगलकः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "पिंगलकः",
+    "stem": "piMgalaka",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": true,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s4:t4",
+   "kind": "indeclinable",
+   "label": "नाम",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "नाम",
+    "stem": "nAma",
+    "cls": "AVYAYA",
+    "subtype": "nama-marker",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s4:t5",
+   "kind": "substantive",
+   "label": "सिंहः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "सिंहः",
+    "stem": "siMha",
+    "cls": "NOUN",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s4:t6",
+   "kind": "qualifier",
+   "label": "सर्वमृगपरिवृतः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "सर्वमृगपरिवृतः",
+    "stem": "sarvamfgaparivfta",
+    "cls": "ADJ",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s4:t7",
+   "kind": "qualifier",
+   "label": "पिपासाकुलः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "पिपासाकुलः",
+    "stem": "pipAsAkula",
+    "cls": "ADJ",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s4:t8",
+   "kind": "qualifier",
+   "label": "उदकपानार्थम्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "उदकपानार्थम्",
+    "stem": "udakapAnArTa",
+    "cls": "ADJ",
+    "vibhakti": 2,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s4:t9",
+   "kind": "substantive",
+   "label": "यमुनातटम्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "यमुनातटम्",
+    "stem": "yamunAtawa",
+    "cls": "NOUN",
+    "vibhakti": 2,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s4:t10",
+   "kind": "qualifier",
+   "label": "अवतीर्णः",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अवतीर्णः",
+    "stem": "avatF",
+    "cls": "ADJ",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "m",
+    "krt": "kta",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s4:t11",
+   "kind": "substantive",
+   "label": "संजीवकस्य",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "संजीवकस्य",
+    "stem": "saMjIv",
+    "cls": "NOUN",
+    "vibhakti": 6,
+    "vacana": "sg",
+    "linga": "m",
+    "krt": "Rvu~l",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s4:t12",
+   "kind": "substantive",
+   "label": "गंभीरतररावम्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "गंभीरतररावम्",
+    "stem": "gaMBIratararAva",
+    "cls": "NOUN",
+    "vibhakti": 2,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s4:t13",
+   "kind": "substantive",
+   "label": "दूराद्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "दूराद्",
+    "stem": "dUra",
+    "cls": "NOUN",
+    "vibhakti": 5,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s4:t14",
+   "kind": "indeclinable",
+   "label": "एव",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "एव",
+    "stem": "eva",
+    "cls": "AVYAYA",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s4:t15",
+   "kind": "predicate",
+   "label": "अशृणोत्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 4
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अशृणोत्",
+    "stem": "Sru",
+    "cls": "FINVERB",
+    "vacana": "sg",
+    "person": 3,
+    "voice": "active",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s5",
+   "kind": "sentence",
+   "label": "S5",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 5
+   },
+   "tier": "core",
+   "defines": [],
+   "refs": [],
+   "attrs": {}
+  },
+  {
+   "id": "heldout:s5:t1",
+   "kind": "substantive",
+   "label": "तत्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 5
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "तत्",
+    "stem": "tad",
+    "cls": "PRON",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "n",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s5:t2",
+   "kind": "indeclinable",
+   "label": "च",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 5
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "च",
+    "stem": "ca",
+    "cls": "AVYAYA",
+    "subtype": "coordinator",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  },
+  {
+   "id": "heldout:s5:t3",
+   "kind": "qualifier",
+   "label": "वाणिज्यम्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 5
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "वाणिज्यम्",
+    "stem": "vARijya",
+    "cls": "ADJ",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "n",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s5:t4",
+   "kind": "qualifier",
+   "label": "सप्तविधम्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 5
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "सप्तविधम्",
+    "stem": "saptaviDa",
+    "cls": "ADJ",
+    "vibhakti": 1,
+    "vacana": "sg",
+    "linga": "n",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s5:t5",
+   "kind": "substantive",
+   "label": "अर्थागमाय",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 5
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "अर्थागमाय",
+    "stem": "arTAgama",
+    "cls": "NOUN",
+    "vibhakti": 4,
+    "vacana": "sg",
+    "linga": "m",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": true
+   }
+  },
+  {
+   "id": "heldout:s5:t6",
+   "kind": "predicate",
+   "label": "स्यात्",
+   "loc": {
+    "file": "heldout-sentences.txt",
+    "line": 5
+   },
+   "tier": "optional",
+   "defines": [],
+   "refs": [],
+   "attrs": {
+    "form": "स्यात्",
+    "stem": "as",
+    "cls": "FINVERB",
+    "vacana": "sg",
+    "person": 3,
+    "voice": "active",
+    "proper": false,
+    "naming_predicate": false,
+    "compound": false
+   }
+  }
+ ],
+ "edges": [
+  {
+   "from": "heldout",
+   "to": "heldout:s1",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout",
+   "to": "heldout:s2",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout",
+   "to": "heldout:s3",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout",
+   "to": "heldout:s4",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout",
+   "to": "heldout:s5",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s1",
+   "to": "heldout:s1:t1",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s1",
+   "to": "heldout:s1:t2",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s1",
+   "to": "heldout:s1:t3",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s1",
+   "to": "heldout:s1:t4",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s1",
+   "to": "heldout:s1:t5",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s1",
+   "to": "heldout:s1:t6",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s1:t1",
+   "to": "heldout:s1:t6",
+   "kind": "adhikaraṇa",
+   "attrs": {
+    "rule": "LEX-locadv"
+   }
+  },
+  {
+   "from": "heldout:s1:t2",
+   "to": "heldout:s1:t5",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "AGREEMENT-unique"
+   }
+  },
+  {
+   "from": "heldout:s1:t3",
+   "to": "heldout:s1:t5",
+   "kind": "name-apposition",
+   "attrs": {
+    "rule": "CASE1-elimination"
+   }
+  },
+  {
+   "from": "heldout:s1:t4",
+   "to": "heldout:s1:t3",
+   "kind": "name-marker",
+   "attrs": {
+    "rule": "LEX-nama"
+   }
+  },
+  {
+   "from": "heldout:s1:t5",
+   "to": "heldout:s1:t6",
+   "kind": "kartā",
+   "attrs": {
+    "rule": "CASE1+verb-agreement"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t1",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t10",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t11",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t12",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t13",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t14",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t15",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t16",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t2",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t3",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t4",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t5",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t6",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t7",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t8",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2",
+   "to": "heldout:s2:t9",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s2:t1",
+   "to": "heldout:s2:t16",
+   "kind": "discourse",
+   "attrs": {
+    "rule": "LEX-atha"
+   }
+  },
+  {
+   "from": "heldout:s2:t11",
+   "to": "heldout:s2:t16",
+   "kind": "prior-action",
+   "attrs": {
+    "rule": "FORM-absolutive"
+   }
+  },
+  {
+   "from": "heldout:s2:t15",
+   "to": "heldout:s2:t16",
+   "kind": "kartā",
+   "attrs": {
+    "rule": "CASE1+verb-agreement"
+   }
+  },
+  {
+   "from": "heldout:s2:t4",
+   "to": "heldout:s2:t6",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "AGREEMENT-unique"
+   }
+  },
+  {
+   "from": "heldout:s2:t5",
+   "to": "heldout:s2:t6",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "AGREEMENT-unique"
+   }
+  },
+  {
+   "from": "heldout:s2:t7",
+   "to": "heldout:s2:t16",
+   "kind": "prior-action",
+   "attrs": {
+    "rule": "FORM-absolutive"
+   }
+  },
+  {
+   "from": "heldout:s2:t9",
+   "to": "heldout:s2:t16",
+   "kind": "prior-action",
+   "attrs": {
+    "rule": "FORM-absolutive"
+   }
+  },
+  {
+   "from": "heldout:s3",
+   "to": "heldout:s3:t1",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s3",
+   "to": "heldout:s3:t2",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s3",
+   "to": "heldout:s3:t3",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s3",
+   "to": "heldout:s3:t4",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s3",
+   "to": "heldout:s3:t5",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s3",
+   "to": "heldout:s3:t6",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s3",
+   "to": "heldout:s3:t7",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s3",
+   "to": "heldout:s3:t8",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s3",
+   "to": "heldout:s3:t9",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s3:t2",
+   "to": "heldout:s3:t9",
+   "kind": "apādāna",
+   "attrs": {
+    "rule": "CASE5-mapping"
+   }
+  },
+  {
+   "from": "heldout:s3:t3",
+   "to": "heldout:s3:t9",
+   "kind": "karaṇa",
+   "attrs": {
+    "rule": "CASE3-mapping"
+   }
+  },
+  {
+   "from": "heldout:s3:t4",
+   "to": "heldout:s3:t9",
+   "kind": "kartā",
+   "attrs": {
+    "rule": "CASE1+verb-agreement"
+   }
+  },
+  {
+   "from": "heldout:s3:t5",
+   "to": "heldout:s3:t4",
+   "kind": "name-apposition",
+   "attrs": {
+    "rule": "CASE1-elimination"
+   }
+  },
+  {
+   "from": "heldout:s3:t6",
+   "to": "heldout:s3:t4",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "AGREEMENT-unique"
+   }
+  },
+  {
+   "from": "heldout:s3:t7",
+   "to": "heldout:s3:t4",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "AGREEMENT-unique"
+   }
+  },
+  {
+   "from": "heldout:s3:t8",
+   "to": "heldout:s3:t7",
+   "kind": "coordinator",
+   "attrs": {
+    "rule": "LEX-ca"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t1",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t10",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t11",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t12",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t13",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t14",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t15",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t2",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t3",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t4",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t5",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t6",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t7",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t8",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4",
+   "to": "heldout:s4:t9",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s4:t1",
+   "to": "heldout:s4:t15",
+   "kind": "discourse",
+   "attrs": {
+    "rule": "LEX-atha"
+   }
+  },
+  {
+   "from": "heldout:s4:t10",
+   "to": "heldout:s4:t5",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "AGREEMENT-unique"
+   }
+  },
+  {
+   "from": "heldout:s4:t12",
+   "to": "heldout:s4:t15",
+   "kind": "karma",
+   "attrs": {
+    "rule": "CASE2-mapping"
+   }
+  },
+  {
+   "from": "heldout:s4:t13",
+   "to": "heldout:s4:t15",
+   "kind": "apādāna",
+   "attrs": {
+    "rule": "CASE5-mapping"
+   }
+  },
+  {
+   "from": "heldout:s4:t3",
+   "to": "heldout:s4:t5",
+   "kind": "name-apposition",
+   "attrs": {
+    "rule": "CASE1-elimination"
+   }
+  },
+  {
+   "from": "heldout:s4:t4",
+   "to": "heldout:s4:t3",
+   "kind": "name-marker",
+   "attrs": {
+    "rule": "LEX-nama"
+   }
+  },
+  {
+   "from": "heldout:s4:t5",
+   "to": "heldout:s4:t15",
+   "kind": "kartā",
+   "attrs": {
+    "rule": "CASE1+verb-agreement"
+   }
+  },
+  {
+   "from": "heldout:s4:t6",
+   "to": "heldout:s4:t5",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "AGREEMENT-unique"
+   }
+  },
+  {
+   "from": "heldout:s4:t7",
+   "to": "heldout:s4:t5",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "AGREEMENT-unique"
+   }
+  },
+  {
+   "from": "heldout:s4:t8",
+   "to": "heldout:s4:t15",
+   "kind": "karma",
+   "attrs": {
+    "rule": "CASE2-artha-purpose"
+   }
+  },
+  {
+   "from": "heldout:s4:t9",
+   "to": "heldout:s4:t15",
+   "kind": "karma",
+   "attrs": {
+    "rule": "CASE2-mapping"
+   }
+  },
+  {
+   "from": "heldout:s5",
+   "to": "heldout:s5:t1",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s5",
+   "to": "heldout:s5:t2",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s5",
+   "to": "heldout:s5:t3",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s5",
+   "to": "heldout:s5:t4",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s5",
+   "to": "heldout:s5:t5",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s5",
+   "to": "heldout:s5:t6",
+   "kind": "contains",
+   "attrs": {
+    "method": "sanskrit-ingest 1.0.0 (vidyut 0.4.0)"
+   }
+  },
+  {
+   "from": "heldout:s5:t1",
+   "to": "heldout:s5:t3",
+   "kind": "viśeṣaṇa",
+   "attrs": {
+    "rule": "DEMOTE-pronoun"
+   }
+  },
+  {
+   "from": "heldout:s5:t2",
+   "to": "heldout:s5:t1",
+   "kind": "coordinator",
+   "attrs": {
+    "rule": "LEX-ca"
+   }
+  },
+  {
+   "from": "heldout:s5:t3",
+   "to": "heldout:s5:t6",
+   "kind": "kartā",
+   "attrs": {
+    "rule": "CASE1+verb-agreement"
+   }
+  },
+  {
+   "from": "heldout:s5:t5",
+   "to": "heldout:s5:t6",
+   "kind": "sampradāna",
+   "attrs": {
+    "rule": "CASE4-mapping"
+   }
+  }
+ ],
+ "audit_head": "",
+ "audit_log": [],
+ "diagnostics": []
+}
