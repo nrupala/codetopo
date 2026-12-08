@@ -19,6 +19,17 @@ structure — with JSON answers an AI coding agent can act on directly.
 
 codetopo holds the [OpenSSF Best Practices Passing badge](https://www.bestpractices.dev/en/projects/15421) — 100% of 67 criteria.
 
+![codetopo 0.11.0 running on its own repository: indexing the tree, finding the GraphBuilder symbol, and printing one symbol's dossier](assets/codetopo-session.gif)
+
+*Real tool output, recorded 2026-12-08 — not a mock-up. The official
+codetopo 0.11.0 release binary, run on a checkout of this repository at
+commit `398e1f8`: `codetopo index` walks the tree (278 files, 4,241
+symbols, 13,658 nodes, 56,360 edges), `codetopo search` finds
+`GraphBuilder`, and `codetopo symbol` prints one method's dossier — what
+it calls, what it reads, and its measured complexity. Still frame:
+[assets/codetopo-session.png](assets/codetopo-session.png) ·
+[how this capture was made](assets/codetopo-session.md).*
+
 You are here because an agent just touched your codebase and you want to
 answer structural questions fast: *what calls this function? what breaks if
 I change this? how are these two modules connected?* codetopo indexes the
@@ -35,8 +46,6 @@ belongs to the agents and teams composing on top.
 codetopo is a product of **AIMLDS** (2351485 ALBERTA INC.) — the house
 behind [Conduit](https://pipavia.com), managed MCP connector rails where
 every call is routed, metered, and receipted.
-
-![Illustrative mock-up of a codetopo dependency graph (not actual tool output)](assets/codetopo-demo.svg)
 
 **Live demo:** [codetopo.aimlds.org](https://codetopo.aimlds.org) — codetopo's real map of this repository, drawn by codetopo itself and refreshed on every push to `main`.
 
