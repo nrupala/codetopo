@@ -48,7 +48,7 @@ enum Commands {
         #[arg(long, value_name = "KEY")]
         hmac_key: Option<String>,
     },
-    /// Transitive closure over calls+imports edges (what this id affects).
+    /// Transitive closure over calls+imports edges (what this id depends on).
     Descendants {
         id: String,
         #[arg(long)]

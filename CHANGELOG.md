@@ -13,6 +13,16 @@ entries — is kept with the project's internal documentation.
 
 ## [Unreleased]
 
+- **Ask answers about descendants now speak in the right
+  direction.** The hosted ask surface answered a descendants
+  question with "{symbol} affects N node(s)" — the reverse of
+  what the walk measures. Descendants are the nodes a symbol
+  itself calls and imports, transitively: what it depends on.
+  The summary now reads "{symbol} depends on N node(s)", the
+  ask page's example question asks "What does <symbol> depend
+  on?" (and routes to the same measured answer), and the CLI's
+  `descendants` help text says the same. The measured sets are
+  unchanged — only the words were wrong.
 - **One name in every language, told apart by a declaration.**
   Codetopo keeps the name `codetopo` on every language surface —
   moving between the Rust core, JavaScript, and R never means
