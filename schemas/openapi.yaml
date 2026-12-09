@@ -1235,7 +1235,13 @@ components:
         tree holds more files than the per-index cap), or
         `index_concurrency_exceeded` (an index operation is already
         running for the key). Limits are per plan: `self-hosted` keys
-        carry none.
+        carry none. One further code is not a plan limit:
+        `auth_throttled` — the source has failed authentication too
+        many times inside the failure window (five failures for one
+        key, ten across keys, per minute), so this failed attempt is
+        refused with a `Retry-After` header instead of a 401. It is
+        only ever the answer to an attempt that itself failed; a
+        successful authentication is never refused by it.
       content:
         application/json:
           schema:

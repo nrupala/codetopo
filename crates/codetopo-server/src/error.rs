@@ -181,6 +181,26 @@ impl ApiError {
         }
     }
 
+    /// 429 `auth_throttled`: the source has failed authentication
+    /// too many times inside the failure window (gate C-2). Unlike
+    /// the plan quotas above, this limit is not the caller's plan
+    /// — it binds failed authentication itself, for every plan,
+    /// and it is only ever the answer to an attempt that itself
+    /// failed: a successful authentication is never refused by
+    /// it. The wait is carried by the `Retry-After` header the
+    /// auth layer attaches; the message names the window the wait
+    /// is measured against.
+    pub fn auth_throttled(window_secs: u64) -> Self {
+        ApiError::TooManyRequests {
+            code: "auth_throttled",
+            message: format!(
+                "too many failed authentication attempts; \
+                 further failures are refused until the {window_secs}-second \
+                 failure window clears (see the Retry-After header)"
+            ),
+        }
+    }
+
     /// 429 `file_quota_exceeded`: the tree holds more files than the
     /// plan's per-index cap. The count is a lower bound (the walk
     /// stops just past the limit), so the message says "more than".
@@ -326,6 +346,22 @@ mod tests {
         assert_eq!(
             ApiError::request_timeout("hosted", 30).status(),
             StatusCode::GATEWAY_TIMEOUT
+        );
+        assert_eq!(
+            ApiError::auth_throttled(60).status(),
+            StatusCode::TOO_MANY_REQUESTS
+        );
+    }
+
+    /// The C-2 refusal: its code names the failed-authentication
+    /// bound (not a plan quota), and the message names the window.
+    #[test]
+    fn auth_throttled_names_its_code_and_window() {
+        let err = ApiError::auth_throttled(60);
+        assert_eq!(err.code(), "auth_throttled");
+        assert!(
+            err.to_string().contains("60-second"),
+            "the window is named: {err}"
         );
     }
 
