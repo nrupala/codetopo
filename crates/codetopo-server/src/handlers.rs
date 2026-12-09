@@ -610,7 +610,7 @@ struct ClosureParams {
 /// Which direction a closure walks.
 #[derive(Debug, Clone, Copy)]
 enum Direction {
-    /// Outgoing edges: what this node affects.
+    /// Outgoing edges: what this node depends on.
     Downstream,
     /// Incoming edges: what depends on this node.
     Upstream,
@@ -684,7 +684,7 @@ struct ClosureResponse {
 
 /// `GET /v1/graphs/{id}/descendants?node=&expand=&limit=`.
 ///
-/// What this node affects: the transitive closure of its outgoing call and
+/// What this node depends on: the transitive closure of its outgoing call and
 /// import edges.
 async fn descendants(
     State(state): State<AppState>,
