@@ -9,7 +9,8 @@ Design rules (aggregate first, measurements only, no opinions):
 - At most --max-rows symbols are listed, worst |delta| first, then by id
   so two runs over the same diff render byte-identically.
 - Every number carries its meaning: "blast radius" = the count of symbols
-  reachable from this one over calls+imports edges (codetopo descendants).
+  that depend on this one, transitively, over the edges that propagate
+  breakage (calls, inherits, implements, reads, writes).
 - No quality judgements. codetopo measures structure; reviewers decide.
 
 Optional guardrail: --fail-above N exits 2 when any touched symbol's blast

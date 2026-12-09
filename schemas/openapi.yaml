@@ -178,7 +178,7 @@ paths:
     get:
       tags: [query]
       operationId: descendants
-      summary: What this node affects.
+      summary: What this node depends on.
       description: |
         The transitive closure of the node's outgoing `calls` and `imports`
         edges — strictly reachable *other* nodes, in breadth-first order. The
@@ -238,7 +238,8 @@ paths:
       operationId: blastRadius
       summary: What a failure of this node would take with it.
       description: |
-        `descendants` restricted to the edges that propagate breakage: `calls`,
+        The node's dependents — the reverse direction from `descendants` —
+        restricted to the edges that propagate breakage: `calls`,
         `inherits`, `implements`, `reads`, and `writes`. `imports` alone does
         not break, so it is excluded here. Breadth-first order; the start node
         is never included.
@@ -1747,7 +1748,7 @@ components:
           minimum: 0
         by_kind:
           type: object
-          description: Counts by diagnostic kind (multi_definition, cycle, unresolved_call, invalid_attribute, unknown_symbol, missing_provenance, articulation_identity); kinds with no diagnostics are absent.
+          description: Counts by diagnostic kind (multi_definition, classified_multiplicity, cycle, self_loop, unresolved_call, invalid_attribute, unknown_symbol, missing_provenance, articulation_identity); kinds with no diagnostics are absent.
           additionalProperties:
             type: integer
             minimum: 0
