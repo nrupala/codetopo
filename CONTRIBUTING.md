@@ -30,6 +30,19 @@ Contributions are welcome through GitHub.
   cargo clippy --workspace --all-targets -- -D warnings   # zero warnings
   ```
 
+- Coverage is measured with LLVM source-based coverage
+  (cargo-llvm-cov). It is reported, not gated — no threshold
+  is enforced yet; the floor is set from measured numbers:
+
+  ```sh
+  cargo install cargo-llvm-cov   # once; also needs the llvm-tools-preview rustup component
+  cargo llvm-cov --workspace     # per-file table; the TOTAL line is the workspace number
+  ```
+
+  CI runs the same measurement on every pull request and push
+  to `main` (the `coverage` job in `.github/workflows/ci.yml`)
+  and uploads the JSON and lcov reports as build artifacts.
+
 - New behaviour ships with tests. If you claim a number, show
   the command that produced it.
 - Every new source file carries the licence header:
