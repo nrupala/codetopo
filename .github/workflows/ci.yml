@@ -87,3 +87,39 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/v1/schema)
           test "$code" = "401" || { echo "unauthenticated schema must 401, got $code"; exit 1; }
           docker rm -f codetopo-ci
+
+  coverage:
+    # The release gate's coverage leg. Until this job existed the
+    # leg stood NOT RUN: no coverage tool was configured anywhere
+    # in the tree, so the coverage floor had never been measured.
+    # This job measures the full workspace suite under LLVM
+    # source-based coverage (cargo-llvm-cov) and publishes the
+    # numbers — the summary table in this job's log, the JSON and
+    # lcov reports as artifacts. It is REPORT-ONLY: no pass/fail
+    # threshold is enforced here. The floor is set from measured
+    # numbers by the gate, never guessed in the wiring.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Install cargo-llvm-cov
+        run: |
+          curl -LsSf https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz \
+            | tar xzf - -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Measure coverage
+        run: cargo llvm-cov --workspace --json --output-path coverage.json
+      - name: Print the coverage summary
+        run: cargo llvm-cov report --summary-only
+      - name: Export the lcov report
+        run: cargo llvm-cov report --lcov --output-path lcov.info
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: |
+            coverage.json
+            lcov.info
+          if-no-files-found: error
