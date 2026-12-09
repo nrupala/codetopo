@@ -388,18 +388,26 @@ pace_terms:
   webhook_body_limit_bytes: 1048576
   index_ttl: "operator-configured (CODETOPO_INDEX_TTL_SECS); no built-in default — absent means indexes do not expire"
   quota_refusals: "429 with codes index_quota_exceeded, query_quota_exceeded, file_quota_exceeded, index_concurrency_exceeded (error.rs)"
-  failed_auth_bound: "absent in this tree — gate finding C-2; its cure (a per-source failed-auth throttle answering 429 with Retry-After) is being built in its own lane, and this contract gains its rate_limit entry in the same change that lands it"
+  failed_auth_bound: "present — per-source failed-auth throttle (crates/codetopo-server/src/limits.rs, AuthThrottle; wiring in auth.rs), landed by PR #215, the C-2 cure: a 60 s window; per (source, presented-key fingerprint) 5 failures answered 401, the 6th and later failures in the window answered 429 (code auth_throttled) with Retry-After; a per-source tier across all fingerprints at 10, the 11th the first 429; a presentation no credential can be parsed from counts under a sentinel fingerprint, so credential-less stuffing trips the same tiers; verify-first — a correct credential is served even while its source is throttled; state in-process only, capped at 4,096 entries per map"
   unauthenticated_rate_limit: absent
-# No rate_limit entry is declared: the runner's RATE-BOUND
-# shape presumes an unauthenticated surface that answers 2xx
-# up to a limit and then refuses, and this product has none —
-# every 429 it serves is a per-key quota or concurrency
-# refusal behind authentication (see pace_terms). Declaring
-# one anyway would manufacture a failing probe against a
-# bound that does not exist. AOF-PACE likewise proceeds only
-# once a rate bound exists for it to hold against; its target
-# and window are named above so the leg's remaining NOT RUN
-# reason is the absent bound itself, on the record as C-2.
+# The failed-auth bound (pace_terms.failed_auth_bound),
+# declared for the runner's RATE-BOUND leg in the schema's
+# shape. The bound lives behind authentication: the runner's
+# probes carry no credential, which is itself a counted
+# presentation (the sentinel fingerprint), so from one source
+# the probe sequence is answered 401 up to the limit and 429
+# from the next attempt on — the runner counts only 2xx as
+# allowed, and there are none. Every other 429 this product
+# serves is a per-key quota or concurrency refusal behind
+# authentication (see pace_terms). AOF-PACE holds against
+# this same bound; its target and window are named in the
+# aof section above.
+rate_limit:
+  path: /v1/index
+  limit: 5
+  window: 60
+  refusal_status: 429
+  probe_text: "gate runner rate probe, plain words only"
 payments:
   links:
     - https://buy.stripe.com/cNi00j0hYbEIbT9bz89Zm02
