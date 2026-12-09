@@ -88,7 +88,7 @@ impl AskAnswer {
 /// routes to a chartered function.
 pub const EXAMPLE_QUESTIONS: [&str; 6] = [
     "How many nodes and edges are in my index?",
-    "What does <symbol> affect?",
+    "What does <symbol> depend on?",
     "Who calls <symbol>?",
     "What is the blast radius of <symbol>?",
     "Rank my symbols by blast radius",
@@ -398,7 +398,7 @@ fn closure_answer(graph: &Graph, question: &str, token: &str, relation: &str) ->
             let summary = match relation {
                 "ancestors" => format!("{total} node(s) depend on {id} (its ancestors in the call/import graph)."),
                 "blast_radius" => format!("If {id} changed, {total} node(s) are in its measured blast radius."),
-                _ => format!("{id} affects {total} node(s) (its descendants in the call/import graph)."),
+                _ => format!("{id} depends on {total} node(s) (its descendants in the call/import graph)."),
             };
             AskAnswer::measured(relation, summary, json!({ "relation": relation, "node": id, "total": total, "nodes": ids }))
         }

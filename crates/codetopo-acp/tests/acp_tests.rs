@@ -58,6 +58,20 @@ fn intent_descendants() {
 }
 
 #[test]
+fn intent_descendants_depend_on_phrasing() {
+    // The ask page's example question: "what does X depend on"
+    // names the descendants walk (the outgoing closure).
+    assert_eq!(classify_intent("what does foo depend on?"), Intent::Descendants("foo".into()));
+}
+
+#[test]
+fn intent_ancestors_depends_on_phrasing_stays_ancestors() {
+    // "what depends on X" names the reverse walk and must not be
+    // captured by the descendants " depend on" pattern.
+    assert_eq!(classify_intent("what depends on bar"), Intent::Ancestors("bar".into()));
+}
+
+#[test]
 fn intent_ancestors() {
     assert_eq!(classify_intent("ancestors of bar"), Intent::Ancestors("bar".into()));
 }

@@ -147,7 +147,7 @@ pub fn classify_intent(prompt: &str) -> Intent {
         return Intent::Edit(prompt.to_string());
     }
     // Descendants
-    if p.contains("descendants of") || p.contains("what does ") && p.contains(" affect") || p.contains("depends on") && p.contains(" what") {
+    if p.contains("descendants of") || p.contains("what does ") && p.contains(" affect") || p.contains("depends on") && p.contains(" what") || p.contains("does ") && p.contains(" depend on") {
         // Extract rough node id after last of keyword phrase
         let after = p.split("descendants of").nth(1).or_else(|| p.split("what does ").nth(1)).unwrap_or("");
         let nm = after.split_whitespace().next().unwrap_or("unknown").trim();

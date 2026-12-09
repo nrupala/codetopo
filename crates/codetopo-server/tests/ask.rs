@@ -244,6 +244,11 @@ async fn keyed_descendants_question_renders_the_measured_closure() {
     assert_eq!(status, StatusCode::OK, "keyed ask failed: {answer}");
     assert_eq!(answer["refused"], json!(false));
     assert_eq!(answer["data"]["total"], json!(expected.len()));
+    // The summary speaks in the depends-on direction: descendants
+    // are what the node itself calls/imports, not what it affects.
+    let summary = answer["summary"].as_str().expect("summary text");
+    assert!(summary.contains("depends on"), "summary reads in the depends-on direction: {summary}");
+    assert!(!summary.contains("affects"), "summary never claims the affects direction: {summary}");
     let html = answer["html"].as_str().expect("rendered fragment");
     for id in &expected {
         assert!(html.contains(id.as_str()), "rendered table carries {id}: {html}");
