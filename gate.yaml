@@ -1,0 +1,490 @@
+# gate.yaml — the Codetopo product contract.
+#
+# Re-issued 2026-12-09 against the current tree (main @ 131c283,
+# product version 0.11.0) under gate finding C-1, and carried IN
+# the repo from this version on (Gate 18 — the wrapper travels
+# with the brief). It supersedes the lane copy authored
+# 2026-11-10 at the v0.9.1 arming, which lived outside the repo
+# and went stale against the product it gated: version 0.9.1,
+# process artifacts the 0.11.0 documentation re-set removed, an
+# MCP leg addressed at an HTTP endpoint the product does not
+# serve, no SSRF surface, no pace terms, and a "twenty tools"
+# comment where the product serves 22.
+#
+# Vantage: the runner probes a scratch instance of this tree at
+# the base_url below (127.0.0.1 — the sanctioned vantage named
+# in the predecessor contract's header). The hosted deployment
+# (Aetheris: codetopo-server :8090, codetopo-bridge :8788) is
+# certified at deploy time; the transport legs (TRN-HTTPS,
+# TRN-TLS) bind there, not at this vantage.
+#
+# The MCP face is stdio: the codetopo-mcp binary speaks JSON-RPC
+# over stdio and there is no HTTP MCP endpoint. Following the
+# Gate Agent contract's precedent, `types` therefore declares
+# only the HTTP-probed faces; the stdio face is declared in the
+# `mcp` section below and its correspondence is executed by the
+# DOC-CORRESPOND leg (doc_legs.correspond), which drives the
+# built binary over stdio.
+product: codetopo
+version: "0.11.0"
+base_url: http://127.0.0.1:8911
+types:
+  - web
+  - payments
+test_command: "cargo test --workspace"
+sensitive_points: true
+compliance:
+  - privacy
+  - payments-via-processor
+docs:
+  changelog: CHANGELOG.md
+  charter_note: "User set only goes out (the Director's ruling, 2026-12-06): the documents below are the whole published set. Internal and developer documents are held in the internal set and are not in this tree."
+  user_set:
+    - README.md
+    - CHANGELOG.md
+    - CODE_SCHEMA.md
+    - CONTRIBUTING.md
+    - GEMINI.md
+    - LAUNCHGUIDE.md
+    - SECURITY.md
+    - SKILL.md
+    - TERMS.md
+    - ATTRIBUTION.md
+    - llms-install.md
+    - action/README.md
+    - schemas/README.md
+    - docs/acp-trust-setup.md
+    - docs/diagnostics.md
+    - docs/english-accuracy.md
+    - docs/english-profile.md
+    - docs/proof-guide.md
+    - docs/render.md
+    - docs/sanskrit-accuracy.md
+    - docs/sanskrit-profile.md
+    - crates/codetopo-napi/README.md
+    - surfaces/cpp/README.md
+    - surfaces/julia/README.md
+    - surfaces/r/README.md
+    - tools/english-ingest/README.md
+    - tools/sanskrit-ingest/README.md
+    - space/README.md
+    - space-static/README.md
+    - assets/codetopo-session.md
+  non_documents:
+    - .github/ISSUE_TEMPLATE/bug_report.md
+    - .github/ISSUE_TEMPLATE/feature_request.md
+    - crates/codetopo-core/tests/fixture-english/paragraph.md
+    - crates/codetopo-extract/tests/fixture-py/README.md
+# The Stage-2 process artifacts were produced at the v0.9.1
+# arming (2026-11-10) and removed from this public tree by the
+# 2026-12-06 documentation re-set, under the user-set-only rule;
+# they are held in the internal set. Per the gate.yaml schema,
+# an artifact that is not in the tree is declared empty with
+# its history in a comment — never backfilled, never pointed at
+# a file that is not here. DOC-ARTIFACTS therefore refuses at
+# the runner and is adjudicated by the gate against the ruling,
+# as it was at the 2026-12-06 readiness gate.
+artifacts:
+  product_definition:
+  failure_analysis:
+  scaffolding_certification:
+# docs.threat_model is deliberately undeclared: the product's
+# threat model is an internal-set document, removed from this
+# tree in the same re-set. THREAT-MODEL-FILE reads FAIL with
+# the named gap (program section 5's own terms) until the model
+# is re-issued in a form that may ship. docs.coverage_ledger is
+# likewise undeclared: no per-product ATT&CK ledger exists yet;
+# per the schema it reads NOT RUN, and the first ledger is owed
+# at the next full gate run. (The test-coverage leg is a
+# different thing — see the coverage section below.)
+mcp:
+  transport: stdio
+  binary: codetopo-mcp
+  catalogue: schemas/mcp-tools.json
+  tools: 22
+routes:
+  - path: /
+    methods:
+      - GET
+    auth: public
+    expect_status: 200
+    also_methods_expect: "POST:405"
+  - path: /ask
+    methods:
+      - GET
+    auth: public
+    expect_status: 200
+    also_methods_expect: "POST:405"
+  - path: /v1/index
+    methods:
+      - POST
+    auth: required
+    expect_status: 401
+    probe_body_json: "{}"
+    also_methods_expect: "GET:401"
+  - path: /v1/schema
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/ask
+    methods:
+      - POST
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/ask
+    probe_body_json: "{}"
+    also_methods_expect: "GET:401"
+  - path: /v1/graphs/{id}/descendants
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/descendants
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/ancestors
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/ancestors
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/blast-radius
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/blast-radius
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/path
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/path
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/stats
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/stats
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/verify
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/verify
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/snapshot
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/snapshot
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/neighborhood
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/neighborhood
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/symbol
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/symbol
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/search
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/search
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/diagnostics
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/diagnostics
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/rank
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/rank
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/diagnose-hotspot
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/diagnose-hotspot
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/diff
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/diff
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/metrics
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/metrics
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/communities
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/communities
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/topo-sort
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/topo-sort
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/render
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/render
+    also_methods_expect: "POST:401"
+  - path: /v1/graphs/{id}/history
+    methods:
+      - GET
+    auth: required
+    expect_status: 401
+    probe_path: /v1/graphs/gate-probe/history
+    also_methods_expect: "POST:401"
+# The bridge is the hosted deployment's second listener
+# (codetopo-bridge; :8788 on the host, scratch vantage :8788).
+# The runner probes one base_url, so these routes are declared
+# here in the same shape and are held by the correspondence
+# leg and the deploy certification, not by INV-ROUTES.
+bridge:
+  base_url: http://127.0.0.1:8788
+  routes:
+    - path: /billing/webhook
+      methods:
+        - POST
+      auth: public
+      note: "the Stripe signature (HMAC-SHA256, constant-time compare) is the credential; unsigned or badly signed posts are refused 400; body bound 1 MiB (MAX_WEBHOOK_BODY, bridge http.rs)"
+    - path: /claim
+      methods:
+        - GET
+      auth: public
+      note: "the claim page a completed checkout lands on"
+    - path: /claim
+      methods:
+        - POST
+      auth: public
+      note: "claim submission — one deliberate button press issues the key credential; never auto-submitted"
+    - path: /healthz
+      methods:
+        - GET
+      auth: public
+      note: "answers 200 with the text ok"
+    - path: /diagnostics
+      methods:
+        - GET
+      auth: required
+      note: "operator token; answers 404 while no operator token is configured"
+    - path: /diagnostics/bundle
+      methods:
+        - GET
+      auth: required
+      note: "operator token; the one-action troubleshooting bundle; answers 404 while no operator token is configured"
+# The ask surface is the one place submitted content (a
+# question, and the indexed code behind it) can be answered
+# back, so it is the declared canary surface. The credential is
+# a staging-only scratch key the gate lane provisions on its
+# own instance (env var, never written into this contract); the
+# index id gate-canary is the gate lane's probe index. Without
+# that provisioning the surface cannot be exercised and the
+# leg reads NOT RUN, with the reason on its face.
+surfaces:
+  ask:
+    kind: rest-json
+    method: POST
+    path: /v1/graphs/gate-canary/ask
+    expect_status: 200
+    headers:
+      Authorization: "Bearer $CODETOPO_GATE_KEY"
+    body:
+      question: "{text}"
+leakage:
+  canary_surfaces:
+    - ask
+  family_flow: false
+# The URL-ingest surface: POST /v1/index with a repo_url body.
+# It is an authenticated single-URL ingest, not a batch screen:
+# the runner's screen-shaped battery is refused at the auth
+# boundary (401, before routing) and never reaches validation.
+# The refusal proof is the code bound itself plus the gate's
+# direct probes; the markers below are the product's real
+# refusal texts (wire code invalid_repo_url, HTTP 400) for any
+# provisioned probe that reaches validation. Bounds, verified
+# in crates/codetopo-server/src/ingest.rs: scheme exactly
+# https; embedded credentials refused; host required; port 443
+# only; every resolved address must be public — one loopback,
+# private, link-local, or otherwise non-public answer refuses
+# the name whole, and the clone connects only to the validated
+# addresses (curloptResolve pins, so validation and connection
+# cannot be rebound apart).
+ssrf:
+  surface_path: /v1/index
+  mode: screen-refusal
+  refusal_markers:
+    - invalid_repo_url
+    - non-public address
+    - embedded credentials
+    - only https
+aof:
+  auth_probe:
+    path: /v1/index
+  pace:
+    consent: true
+    target: staging
+    target_path: /v1/index
+    window: "any gate run against the staging instance named by base_url"
+    max_requests: 300
+    max_seconds: 30
+# Pace terms as implemented (crates/codetopo-server/src/
+# limits.rs, ingest.rs, ask.rs, error.rs; bridge http.rs).
+# Absent terms are declared absent, not invented.
+pace_terms:
+  hosted_plan:
+    max_active_indexes: 25
+    max_queries_per_month: 10000
+    max_files_per_index: 50000
+    query_timeout_secs: 30
+    max_concurrent_index_ops: 1
+  guardrails_plan:
+    max_active_indexes: 100
+    max_queries_per_month: 50000
+    max_files_per_index: 250000
+    query_timeout_secs: 30
+    max_concurrent_index_ops: 1
+  self_hosted_plan: "no limits (the operator's own keys; unknown plan names resolve to the hosted row, never to this one)"
+  global_concurrent_queries: 4
+  ask_body_limit_bytes: 65536
+  index_upload_limit_bytes: 67108864
+  index_tree_limit_bytes: 536870912
+  index_archive_entries_max: 100000
+  clone_timeout_secs: 120
+  webhook_body_limit_bytes: 1048576
+  index_ttl: "operator-configured (CODETOPO_INDEX_TTL_SECS); no built-in default — absent means indexes do not expire"
+  quota_refusals: "429 with codes index_quota_exceeded, query_quota_exceeded, file_quota_exceeded, index_concurrency_exceeded (error.rs)"
+  failed_auth_bound: "absent in this tree — gate finding C-2; its cure (a per-source failed-auth throttle answering 429 with Retry-After) is being built in its own lane, and this contract gains its rate_limit entry in the same change that lands it"
+  unauthenticated_rate_limit: absent
+# No rate_limit entry is declared: the runner's RATE-BOUND
+# shape presumes an unauthenticated surface that answers 2xx
+# up to a limit and then refuses, and this product has none —
+# every 429 it serves is a per-key quota or concurrency
+# refusal behind authentication (see pace_terms). Declaring
+# one anyway would manufacture a failing probe against a
+# bound that does not exist. AOF-PACE likewise proceeds only
+# once a rate bound exists for it to hold against; its target
+# and window are named above so the leg's remaining NOT RUN
+# reason is the absent bound itself, on the record as C-2.
+payments:
+  links:
+    - https://buy.stripe.com/cNi00j0hYbEIbT9bz89Zm02
+    - https://buy.stripe.com/5kQ3cvd4K6kog9p32C9Zm0k
+pathways:
+  - id: PW-PUBLIC
+    covers:
+      - /
+      - /ask
+    situation: anyone may read what the service is and open the ask page
+    gateway: codetopo-server public_router — the deliberate exception to the metered router, merged in crate::app
+    validation: none — both handlers serve only facts that are already public (service name, version, pointers, the static ask page) and touch no state
+  - id: PW-INDEX
+    covers: /v1/index
+    situation: an authenticated key creates an index from a repo path (operator keys only), a public repo URL, or an archive upload
+    gateway: codetopo-server handlers::index behind the auth::metered wrapper
+    validation: key verified before routing; tenancy checked before the body is parsed; plan quotas and the per-key index-op permit refuse 429 before ingest work; repo URLs pass the SSRF validation declared in the ssrf section; ingest caps in pace_terms bound the work
+  - id: PW-ASK
+    covers: /v1/graphs/{id}/ask
+    situation: an authenticated key asks a question over its own index
+    gateway: codetopo-server ask::ask behind the auth::metered wrapper
+    validation: key verified before routing; the index's tenancy is checked before the body is parsed (a cross-tenant key earns 404 unknown_index, never the data); body bound 64 KiB; unknown body fields refused
+  - id: PW-QUERIES
+    covers:
+      - /v1/schema
+      - /v1/graphs/{id}/descendants
+      - /v1/graphs/{id}/ancestors
+      - /v1/graphs/{id}/blast-radius
+      - /v1/graphs/{id}/path
+      - /v1/graphs/{id}/stats
+      - /v1/graphs/{id}/verify
+      - /v1/graphs/{id}/snapshot
+      - /v1/graphs/{id}/neighborhood
+      - /v1/graphs/{id}/symbol
+      - /v1/graphs/{id}/search
+      - /v1/graphs/{id}/diagnostics
+      - /v1/graphs/{id}/rank
+      - /v1/graphs/{id}/diagnose-hotspot
+      - /v1/graphs/{id}/diff
+      - /v1/graphs/{id}/metrics
+      - /v1/graphs/{id}/communities
+      - /v1/graphs/{id}/topo-sort
+      - /v1/graphs/{id}/render
+      - /v1/graphs/{id}/history
+    situation: an authenticated key reads measured answers over its own indexes
+    gateway: codetopo-server handlers behind the auth::metered wrapper and the limits::query_envelope middleware
+    validation: key verified before routing; every read re-checks ownership (another tenant's index answers 404 unknown_index on every route); the envelope caps global concurrency at 4 and applies the caller's plan timeout; queries are metered against the plan's monthly quota
+isolation:
+  - point: tenant API key secrets
+    kind: credentials
+    tier: in-process-exception
+    acceptance: "the Codetopo lane (builder), 2026-12-09 — only salted SHA-256 hashes are stored (crates/codetopo-server/src/keys.rs, constant-time compare); the plaintext secret exists only in the issuance response and the caller's own request. Accepted for the hosted service's single-process shape."
+  - point: Stripe webhook signing secret (bridge)
+    kind: credentials
+    tier: in-process-exception
+    acceptance: "the Codetopo lane (builder), 2026-12-09 — held in the bridge process environment on the host; verification is HMAC-SHA256 with a constant-time compare in process (crates/codetopo-bridge/src/stripe.rs)."
+  - point: bridge operator token (diagnostics surface)
+    kind: credentials
+    tier: in-process-exception
+    acceptance: "the Codetopo lane (builder), 2026-12-09 — environment-held, compared in constant time; both diagnostics routes answer 404 while no token is configured, so the surface is invisible to a scanner on a stock deployment."
+  - point: tenant graph data at rest (hosted indexes)
+    kind: critical-data
+    tier: in-process-exception
+    acceptance: "the Codetopo lane (builder), 2026-12-09 — indexes are stored unencrypted in the server's data directory on the host; compartmentalization is by keying (cross-tenant reads answer as nonexistent). Per-tenant encryption at rest is designed (2026-12-07) and NOT yet built; this entry states the tier as implemented, never as intended."
+# The documentation legs, each as a command the gate runs
+# from the repo root (the runner's DOC-BUILD / DOC-VERIFY /
+# DOC-CORRESPOND / DOC-SET checks are declared in its manifest
+# for this wiring; the commands below are the legs themselves).
+doc_legs:
+  build:
+    proves: "the documentation set builds clean — rustdoc over the whole workspace with warnings denied"
+    command: "RUSTDOCFLAGS=\"-D warnings\" cargo doc --workspace --no-deps"
+  verify:
+    proves: "every relative link in the user set resolves, and the catalogue claims hold — schemas/mcp-tools.json against the README inventory, schemas/openapi.yaml against the server's route table"
+    command: "python3 scripts/gate-docs.py verify"
+  correspond:
+    proves: "the artifact's inventory against the documented set, both directions — the built codetopo-mcp binary's live tools/list over stdio against schemas/mcp-tools.json and the README inventory; the server route table against schemas/openapi.yaml and this contract's routes"
+    command: "python3 scripts/gate-docs.py correspond"
+  set:
+    proves: "only the user set goes out — every markdown file in the tree is classified by this contract (docs.user_set or docs.non_documents); an unclassified or missing file fails the leg"
+    command: "python3 scripts/gate-docs.py set"
+# The test-coverage leg (gap-fill G1's wiring). No numeric
+# floor is declared: the first measurement sets the baseline,
+# and a floor is added here only when the gate lane rules one.
+coverage:
+  tool: "cargo-llvm-cov 0.9.4"
+  command: "cargo llvm-cov --workspace --json --output-path cov.json"
+  reports: "totals in cov.json under data[0].totals (lines, functions, regions); the per-file table is printed by: cargo llvm-cov report"
