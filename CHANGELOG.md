@@ -146,8 +146,8 @@ entries — is kept with the project's internal documentation.
   one external stub per normalized shape instead of one stub per
   distinct argument text, and the `UnresolvedCall` diagnostic
   keeps the raw target either way. Measured on this repository's
-  own index: unresolved calls 8,321 → 7,933, external stub nodes
-  8,421 → 7,219, chain-text stubs 4,212 → 2,971 — with a
+  own index: unresolved calls 8,321 → 7,934, external stub nodes
+  8,421 → 7,220, chain-text stubs 4,212 → 2,971 — with a
   200-sample hand-check of newly attributed calls finding zero
   misattributions. Both halves can be switched independently
   (`CODETOPO_CHAIN_TIER=on|a|b|off`). The contract is documented
