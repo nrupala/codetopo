@@ -15,15 +15,22 @@
 //! 2. Verify against the runtime [`KeyStore`] in constant time. The store
 //!    is read on every request, so issuance, rotation, and revocation
 //!    take effect without a restart (see [`crate::keys`]).
-//! 3. On success, attach [`KeyId`] and [`KeyPlan`] to the request extensions.
-//! 4. Enforce the plan's monthly query quota against the metering log
+//! 3. On failure, record the attempt in the failed-authentication
+//!    throttle (see [`crate::limits::AuthThrottle`]) and answer by
+//!    its decision: the standing `401`, or — past the bound —
+//!    `429 auth_throttled` with a `Retry-After` header. On success,
+//!    the pair's failure record is cleared. A success is served
+//!    either way: the throttle changes only the answer given to
+//!    attempts that fail.
+//! 4. On success, attach [`KeyId`] and [`KeyPlan`] to the request extensions.
+//! 5. Enforce the plan's monthly query quota against the metering log
 //!    (paid-path S3): a key at its limit is answered `429` and, like a
 //!    `401`, is not metered.
-//! 5. Run the inner service.
-//! 6. Measure the response body and append exactly one metering record.
-//! 7. Emit exactly one operational log line (see [`crate::reqlog`]) and
+//! 6. Run the inner service.
+//! 7. Measure the response body and append exactly one metering record.
+//! 8. Emit exactly one operational log line (see [`crate::reqlog`]) and
 //!    mark the response [`reqlog::RequestLogged`] so the outer layer
-//!    stays silent. Steps 1–4 exits emit their line too: a rejection
+//!    stays silent. Steps 1–5 exits emit their line too: a rejection
 //!    is an operational fact, and the line is how it reaches the
 //!    journal. The line carries the verified key's fingerprint and
 //!    plan, never the raw `key_id` and never the secret.
@@ -31,12 +38,13 @@
 //! A rejected request (step 1 or 2) is answered `401` and is *not* metered. See
 //! the deviation note in [`crate::metering`].
 
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use axum::body::Body;
-use axum::extract::{MatchedPath, Request, State};
-use axum::http::header::{AUTHORIZATION, CONTENT_LENGTH};
+use axum::extract::{ConnectInfo, MatchedPath, Request, State};
+use axum::http::header::{AUTHORIZATION, CONTENT_LENGTH, RETRY_AFTER};
 use axum::http::HeaderValue;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -106,16 +114,20 @@ pub struct AuthMetering {
     keys: Arc<KeyStore>,
     metering: Arc<Metering>,
     sink: reqlog::LogSink,
+    throttle: crate::limits::AuthThrottle,
 }
 
 impl AuthMetering {
     /// Binds a key store and a metering log to one layer. The log sink
     /// defaults to stderr; [`AuthMetering::with_sink`] replaces it.
+    /// The failed-authentication throttle starts empty, per app
+    /// instance.
     pub fn new(keys: Arc<KeyStore>, metering: Arc<Metering>) -> Self {
         AuthMetering {
             keys,
             metering,
             sink: reqlog::LogSink::stderr(),
+            throttle: crate::limits::AuthThrottle::new(),
         }
     }
 
@@ -168,13 +180,45 @@ async fn auth_and_meter(
             .get(AUTHORIZATION)
             .and_then(|value| value.to_str().ok()),
     );
+    // The throttle's counting identity for this attempt: the
+    // connection's peer IP (absent only when the app is driven
+    // without connection info, as in oneshot tests — those share
+    // the unknown-source bucket, so the counting still applies)
+    // and the presented key's fingerprint, or the unparseable
+    // sentinel when no credential could be parsed. Both exist
+    // only in the throttle's in-process state; neither reaches a
+    // log line (an unauthenticated request logs `key_fp=-`).
+    let source = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|connect| connect.0.ip());
+    let fingerprint = presented
+        .map(|(key_id, _)| reqlog::key_fp(key_id))
+        .unwrap_or_else(|| crate::limits::AUTH_FAIL_UNPARSEABLE_FP.to_string());
     let Some((key_id, secret)) = presented else {
-        return finish(&auth, &method, &route, started, None, unauthorized());
+        return finish(
+            &auth,
+            &method,
+            &route,
+            started,
+            None,
+            auth_failure(&auth, source, &fingerprint),
+        );
     };
     let verified = match auth.keys.verify(key_id, secret) {
         Ok(verified) => verified,
-        Err(_) => return finish(&auth, &method, &route, started, None, unauthorized()),
+        Err(_) => {
+            return finish(
+                &auth,
+                &method,
+                &route,
+                started,
+                None,
+                auth_failure(&auth, source, &fingerprint),
+            )
+        }
     };
+    auth.throttle.record_success(source, &fingerprint);
     request
         .extensions_mut()
         .insert(KeyId(verified.key_id.clone()));
@@ -287,6 +331,39 @@ fn unauthorized() -> Response {
         axum::http::header::WWW_AUTHENTICATE,
         HeaderValue::from_static("Bearer realm=\"codetopo\""),
     );
+    response
+}
+
+/// Answers one failed authentication attempt: records it in the
+/// throttle and answers by the throttle's decision — `429
+/// auth_throttled` with `Retry-After` when the recording takes
+/// the attempt's pair or source past the bound, the standing
+/// `401` otherwise. This helper is only ever called for an
+/// attempt that has already failed (or could not be parsed at
+/// all); a success never passes through it, which is what makes
+/// the bound a bound on failure answers rather than on callers.
+fn auth_failure(auth: &AuthMetering, source: Option<IpAddr>, fingerprint: &str) -> Response {
+    match auth
+        .throttle
+        .record_failure(source, fingerprint, Instant::now())
+    {
+        Some(wait) => throttled(wait),
+        None => unauthorized(),
+    }
+}
+
+/// The `429` for a throttled failure. `Retry-After` is the
+/// throttle's wait in whole seconds, rounded up so a client that
+/// honours it never retries into a still-closed window, and
+/// never less than one second; it is attached here the way
+/// [`unauthorized`] attaches `WWW-Authenticate`.
+fn throttled(wait: Duration) -> Response {
+    let mut response =
+        ApiError::auth_throttled(crate::limits::AUTH_FAIL_WINDOW.as_secs()).into_response();
+    let secs = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
+    if let Ok(value) = HeaderValue::from_str(&secs.max(1).to_string()) {
+        response.headers_mut().insert(RETRY_AFTER, value);
+    }
     response
 }
 

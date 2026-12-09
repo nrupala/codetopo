@@ -21,6 +21,7 @@
 //! dir itself, and the store is read on every request, so changes take
 //! effect on the running server with no restart and no signalling.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -90,9 +91,15 @@ async fn run() -> Result<(), ApiError> {
         config.metering_log.display(),
     );
 
-    axum::serve(listener, app)
-        .await
-        .map_err(|err| ApiError::internal(format!("server stopped: {err}")))?;
+    // Connect info rides along so the auth layer can see the
+    // peer address — the failed-authentication throttle counts
+    // by source (see codetopo_server::limits::AuthThrottle).
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+    .map_err(|err| ApiError::internal(format!("server stopped: {err}")))?;
 
     Ok(())
 }

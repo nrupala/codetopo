@@ -13,6 +13,14 @@ entries — is kept with the project's internal documentation.
 
 ## [Unreleased]
 
+- **Failed sign-ins to the hosted API are now bounded.** After
+  five failed authentication attempts in a minute from one
+  source for one key — or ten across all keys from that
+  source — further failed attempts are answered `429`
+  (`auth_throttled`) with a `Retry-After` header until the
+  minute clears, instead of the usual `401`. A correct key
+  always works, even while failures are being refused: the
+  bound changes only the answer given to attempts that fail.
 - **Ask answers about descendants now speak in the right
   direction.** The hosted ask surface answered a descendants
   question with "{symbol} affects N node(s)" — the reverse of
