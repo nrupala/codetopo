@@ -16,12 +16,16 @@ which scored each surface against that rule.
 
 The headline, kept current: **the local surfaces — the CLI,
 the MCP server, and the english-ingest companion — and the
-hosted pair now meet the standard in code.** Each keeps
+hosted pair now meet the standard.** Each keeps
 proper logs and writes a crash record before it dies; the
 local surfaces and the hosted bridge export a one-action
 diagnostics bundle with a user-fired send path. The hosted
-changes are live on the host only once the gated deploy
-lands and is read back. The Codetopo Agent keeps its logs
+pair's legs are live on the host since the gated deploy of
+2026-12-06, read back there the same day — the diagnostics
+page and the bundle answering behind the operator token,
+the bundle's crash-records section a real inventory, its
+journal sections carrying real lines — and carried forward
+by the 0.11.0 redeploy that followed it. The Codetopo Agent keeps its logs
 but still has no crash capture and no bundle. The dates
 below are the census's closing dates for each gap — PROPOSED
 where they ride the next release scope, plain where no release
@@ -186,10 +190,10 @@ asserting exactly that. The bridge's `/healthz` route is
 rate-limited to one line per minute (the first request in
 the minute, carrying a count of the polls skipped since the
 last emitted line), so a supervisor's liveness check cannot
-dominate the journal. Stated honestly, as with C-2: these
-lines are live on the host only once this build is deployed
-there and read back; until then the running binaries still
-say only their startup line.
+dominate the journal. These lines are live on the host
+since the 2026-12-06 deploy: the deploy's own read-back
+found them in both units' journals, one line per request
+per binary, exactly as specified.
 
 **On failure.** Both binaries now write their own failure
 record before they die — census item C-3, closed in code by
@@ -221,8 +225,10 @@ record; there the supervisor's restart and the journal are
 the evidence, as with any panic-hook design. systemd still
 restarts a failed unit (Restart=on-failure), but that is no
 longer the only trace a death leaves. As with the logging
-above: this is live on the host only once this build is
-deployed there and read back.
+above, this is live on the host since the 2026-12-06
+deploy: the read-back bundle's crash-records section was a
+real inventory of the records directory (count 0 — no crash
+had occurred since the deploy).
 
 **Bundle.** The bundle now exists, in the bridge. The bridge
 serves a help and diagnostics page at `GET /diagnostics` and
@@ -249,9 +255,12 @@ operator downloads the bundle and emails it from their own
 mail app to info@aimlds.org; the send path is that deliberate
 act, and neither service gains a sending role. The server
 gains no new surface from any of this. That is census item
-C-2, dated 2026-12-12 — and, stated honestly, C-2 closes only
-when this build is deployed to the box and read back there;
-the code landing is not the closure.
+C-2, dated 2026-12-12 — closed live on 2026-12-06, ahead of
+its date, when the gated deploy landed on the box and the
+bundle was downloaded and read back there: 200, a 3,668-byte
+archive whose sections match the inventory above (the
+0.11.0 redeploy the same day read back the same way, a
+3,872-byte archive).
 
 **Sending evidence today.** Open the bridge's diagnostics
 page (`GET /diagnostics`, with the operator token), download
@@ -259,10 +268,10 @@ the bundle from `GET /diagnostics/bundle`, and attach it to
 an email you send from your own mail app to info@aimlds.org,
 noting the time and the endpoint that misbehaved. The bundle
 is assembled on the bridge and handed to you; nothing leaves
-the box on its own. Until the build is deployed to the box,
-the manual route stands: note the time, the endpoint, the
-request that failed and the response you received, and email
-them instead.
+the box on its own. If the bridge itself is the thing that
+has failed, the manual route stands: note the time, the
+endpoint, the request that failed and the response you
+received, and email them instead.
 
 ## Codetopo Agent
 
@@ -339,8 +348,8 @@ nothing itself.
   count was: logs present on one surface of five, crash capture
   on none, a bundle on none. Since then the local surfaces have
   closed their legs and the hosted pair has gained its bundle
-  (C-2) and its crash capture (C-3) — all in code; the hosted
-  changes are live on the host once deployed and read back, as
+  (C-2) and its crash capture (C-3) — in code, and since the
+  2026-12-06 deploy live on the host and read back there, as
   each section states. What still stands open is the Agent's
   bundle and crash capture, on their dates. The dates above are
   commitments recorded by that census, not features.

@@ -388,18 +388,26 @@ pace_terms:
   webhook_body_limit_bytes: 1048576
   index_ttl: "operator-configured (CODETOPO_INDEX_TTL_SECS); no built-in default — absent means indexes do not expire"
   quota_refusals: "429 with codes index_quota_exceeded, query_quota_exceeded, file_quota_exceeded, index_concurrency_exceeded (error.rs)"
-  failed_auth_bound: "absent in this tree — gate finding C-2; its cure (a per-source failed-auth throttle answering 429 with Retry-After) is being built in its own lane, and this contract gains its rate_limit entry in the same change that lands it"
+  failed_auth_bound: "present — 5 failed attempts per (source, presented-key fingerprint) pair per 60 s window, and 10 per source across keys in the same window; past the bound, a failed attempt is answered 429 (code auth_throttled) with a Retry-After header until the window clears. A successful authentication is never refused by it. State is process memory only (crates/codetopo-server/src/limits.rs, AuthThrottle). Landed by PR #215, gate finding C-2's cure, after this contract's re-issue; the rate_limit entry below is that landing's contract update, which the re-issue promised in the same change"
   unauthenticated_rate_limit: absent
-# No rate_limit entry is declared: the runner's RATE-BOUND
-# shape presumes an unauthenticated surface that answers 2xx
-# up to a limit and then refuses, and this product has none —
-# every 429 it serves is a per-key quota or concurrency
-# refusal behind authentication (see pace_terms). Declaring
-# one anyway would manufacture a failing probe against a
-# bound that does not exist. AOF-PACE likewise proceeds only
-# once a rate bound exists for it to hold against; its target
-# and window are named above so the leg's remaining NOT RUN
-# reason is the absent bound itself, on the record as C-2.
+# The failed-auth bound, in the runner's rate_limit shape.
+# The runner fires limit + 3 probes from its own identity —
+# one source, one presented key — so the pair bound is the
+# one its probes meet: attempts 1–5 answer 401, the next
+# inside the window answers 429 with auth_throttled in the
+# body. The shape's usual presumption (an unauthenticated
+# surface answering 2xx up to a limit) does not hold here:
+# this bound answers failed authentication attempts, and
+# probe_text names its refusal code. Every other 429 the
+# product serves is a per-key quota or concurrency refusal
+# behind authentication (see pace_terms). With this entry,
+# RATE-BOUND and AOF-PACE have a bound to hold against.
+rate_limit:
+  path: /v1/index
+  limit: 5
+  window: "60s"
+  refusal_status: 429
+  probe_text: "auth_throttled"
 payments:
   links:
     - https://buy.stripe.com/cNi00j0hYbEIbT9bz89Zm02
