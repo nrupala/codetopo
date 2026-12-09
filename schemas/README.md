@@ -35,7 +35,7 @@ workstream, the prose was not.)
 | Method | Path | Answers |
 |---|---|---|
 | `POST` | `/v1/index` | Index a repository tree, return a new index id. |
-| `GET` | `/v1/graphs/{id}/descendants` | What this node affects. |
+| `GET` | `/v1/graphs/{id}/descendants` | What this node depends on. |
 | `GET` | `/v1/graphs/{id}/ancestors` | What depends on this node. |
 | `GET` | `/v1/graphs/{id}/blast-radius` | What a failure here would take with it. |
 | `GET` | `/v1/graphs/{id}/path` | Shortest typed path between two nodes. |

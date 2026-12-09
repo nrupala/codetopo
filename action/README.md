@@ -34,6 +34,6 @@ jobs:
 ```
 
 Notes:
-- **Blast radius** is the count of symbols reachable from a symbol over calls and imports edges, the same measure as `codetopo descendants`. These are measurements only; nothing is scored or judged.
+- **Blast radius** is the count of symbols that depend on a symbol, transitively, over the edges that propagate breakage (calls, inherits, implements, reads, writes) — what a change to the symbol would affect. These are measurements only; nothing is scored or judged.
 - Runs on `pull_request`, never `pull_request_target`. On PRs from forks, GitHub gives the token read-only access, so the comment step cannot post there. The diff is still uploaded as an artifact.
 - The first run installs the CLI with `cargo install` (a few minutes); later runs are cached.
