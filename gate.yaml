@@ -388,26 +388,26 @@ pace_terms:
   webhook_body_limit_bytes: 1048576
   index_ttl: "operator-configured (CODETOPO_INDEX_TTL_SECS); no built-in default — absent means indexes do not expire"
   quota_refusals: "429 with codes index_quota_exceeded, query_quota_exceeded, file_quota_exceeded, index_concurrency_exceeded (error.rs)"
-  failed_auth_bound: "present — 5 failed attempts per (source, presented-key fingerprint) pair per 60 s window, and 10 per source across keys in the same window; past the bound, a failed attempt is answered 429 (code auth_throttled) with a Retry-After header until the window clears. A successful authentication is never refused by it. State is process memory only (crates/codetopo-server/src/limits.rs, AuthThrottle). Landed by PR #215, gate finding C-2's cure, after this contract's re-issue; the rate_limit entry below is that landing's contract update, which the re-issue promised in the same change"
+  failed_auth_bound: "present — per-source failed-auth throttle (crates/codetopo-server/src/limits.rs, AuthThrottle; wiring in auth.rs), landed by PR #215, the C-2 cure: a 60 s window; per (source, presented-key fingerprint) 5 failures answered 401, the 6th and later failures in the window answered 429 (code auth_throttled) with Retry-After; a per-source tier across all fingerprints at 10, the 11th the first 429; a presentation no credential can be parsed from counts under a sentinel fingerprint, so credential-less stuffing trips the same tiers; verify-first — a correct credential is served even while its source is throttled; state in-process only, capped at 4,096 entries per map"
   unauthenticated_rate_limit: absent
-# The failed-auth bound, in the runner's rate_limit shape.
-# The runner fires limit + 3 probes from its own identity —
-# one source, one presented key — so the pair bound is the
-# one its probes meet: attempts 1–5 answer 401, the next
-# inside the window answers 429 with auth_throttled in the
-# body. The shape's usual presumption (an unauthenticated
-# surface answering 2xx up to a limit) does not hold here:
-# this bound answers failed authentication attempts, and
-# probe_text names its refusal code. Every other 429 the
-# product serves is a per-key quota or concurrency refusal
-# behind authentication (see pace_terms). With this entry,
-# RATE-BOUND and AOF-PACE have a bound to hold against.
+# The failed-auth bound (pace_terms.failed_auth_bound),
+# declared for the runner's RATE-BOUND leg in the schema's
+# shape. The bound lives behind authentication: the runner's
+# probes carry no credential, which is itself a counted
+# presentation (the sentinel fingerprint), so from one source
+# the probe sequence is answered 401 up to the limit and 429
+# from the next attempt on — the runner counts only 2xx as
+# allowed, and there are none. Every other 429 this product
+# serves is a per-key quota or concurrency refusal behind
+# authentication (see pace_terms). AOF-PACE holds against
+# this same bound; its target and window are named in the
+# aof section above.
 rate_limit:
   path: /v1/index
   limit: 5
-  window: "60s"
+  window: 60
   refusal_status: 429
-  probe_text: "auth_throttled"
+  probe_text: "gate runner rate probe, plain words only"
 payments:
   links:
     - https://buy.stripe.com/cNi00j0hYbEIbT9bz89Zm02
