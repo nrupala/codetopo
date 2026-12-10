@@ -102,6 +102,19 @@ mcp:
   binary: codetopo-mcp
   catalogue: schemas/mcp-tools.json
   tools: 22
+# Auth-route expectations and the throttled vantage: every
+# route below with auth: required declares expect_status
+# [401, 429]. From an unthrottled source a refused credential
+# answers 401; once a source passes the declared failed-auth
+# bound (pace_terms.failed_auth_bound), the throttle answers
+# 429 before verification, so 429 is equally the declared
+# expectation from a throttled vantage — the gate's re-probe
+# (verdict addendum 2, 2026-12-09) observed both. Wrong-method
+# probes from a throttled source likewise answer 429 before
+# routing; also_methods_expect carries a single status in
+# the runner, so that half of the rule is declared here in
+# prose, and a runner-side reading note (count a 429 with
+# Retry-After as a refusal) rides the gate's kit item.
 routes:
   - path: /
     methods:
@@ -119,20 +132,26 @@ routes:
     methods:
       - POST
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_body_json: "{}"
     also_methods_expect: "GET:401"
   - path: /v1/schema
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/ask
     methods:
       - POST
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/ask
     probe_body_json: "{}"
     also_methods_expect: "GET:401"
@@ -140,133 +159,171 @@ routes:
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/descendants
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/ancestors
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/ancestors
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/blast-radius
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/blast-radius
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/path
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/path
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/stats
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/stats
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/verify
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/verify
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/snapshot
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/snapshot
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/neighborhood
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/neighborhood
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/symbol
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/symbol
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/search
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/search
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/diagnostics
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/diagnostics
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/rank
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/rank
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/diagnose-hotspot
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/diagnose-hotspot
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/diff
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/diff
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/metrics
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/metrics
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/communities
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/communities
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/topo-sort
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/topo-sort
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/render
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/render
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/history
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/history
     also_methods_expect: "POST:401"
 # The bridge is the hosted deployment's second listener
@@ -327,6 +384,16 @@ surfaces:
       question: "{text}"
 leakage:
   canary_surfaces:
+    - ask
+  # The canary text is the submitted question itself,
+  # and the ask surface's response echoes it back to
+  # the same authenticated submitter in its question
+  # field. That echo is the canary's one declared
+  # allowed appearance (the gate's LEAK-CANARY
+  # adjudication, verdict addendum 2, 2026-12-09); it
+  # is stored nowhere and is reachable by no second
+  # tenant.
+  allowed_in:
     - ask
   family_flow: false
 # The URL-ingest surface: POST /v1/index with a repo_url body.
