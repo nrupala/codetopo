@@ -19,6 +19,16 @@
 # behaviour changed. This amendment invalidates the pre-build
 # seal; the re-seal follows in the same pass (ARMED-PREBUILD).
 #
+# Publish-sequence merge 2026-12-18 (PR #232): main's Dec-9
+# verdict addendum-2 declarations are unioned into this
+# contract — every auth-required route again declares
+# expect_status [401, 429] (the throttled-vantage expectation),
+# alongside this contract's auth_throttle declaration and
+# leakage.allowed_in [ask], which main also carries. Neither
+# side's declarations were dropped. This amendment invalidates
+# the pre-build seal; the re-seal follows in the same sequence
+# (ARMED-PREBUILD).
+#
 # Re-issued 2026-12-09 against the current tree (main @ 131c283,
 # product version 0.11.0) under gate finding C-1, and carried IN
 # the repo from this version on (Gate 18 — the wrapper travels
@@ -218,7 +228,9 @@ routes:
     methods:
       - POST
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_body_json: "{}"
     also_methods_expect: "GET:401"
   # POST /v1/gaps — the bird's-eye gap-analysis route (the
@@ -234,20 +246,26 @@ routes:
     methods:
       - POST
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_body_json: "{}"
     also_methods_expect: "GET:401"
   - path: /v1/schema
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/ask
     methods:
       - POST
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/ask
     probe_body_json: "{}"
     also_methods_expect: "GET:401"
@@ -255,133 +273,171 @@ routes:
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/descendants
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/ancestors
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/ancestors
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/blast-radius
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/blast-radius
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/path
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/path
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/stats
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/stats
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/verify
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/verify
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/snapshot
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/snapshot
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/neighborhood
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/neighborhood
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/symbol
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/symbol
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/search
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/search
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/diagnostics
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/diagnostics
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/rank
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/rank
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/diagnose-hotspot
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/diagnose-hotspot
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/diff
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/diff
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/metrics
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/metrics
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/communities
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/communities
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/topo-sort
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/topo-sort
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/render
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/render
     also_methods_expect: "POST:401"
   - path: /v1/graphs/{id}/history
     methods:
       - GET
     auth: required
-    expect_status: 401
+    expect_status:
+      - 401
+      - 429
     probe_path: /v1/graphs/gate-probe/history
     also_methods_expect: "POST:401"
 # The bridge is the hosted deployment's second listener

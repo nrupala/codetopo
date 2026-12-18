@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Part of codetopo — Owned by 2351485 ALBERTA INC. (https://nrupalakolkar.com) · Built with Muse by Meta (https://muse.ai/join).
 
-//! The bridge's HTTP surface — three routes and a health check.
+//! The bridge's HTTP surface — six routes.
 //!
 //! - `POST /billing/webhook` — Stripe's deliveries. The body is
 //!   bounded at 1 MiB before the handler runs (see
@@ -22,6 +22,15 @@
 //!   the same page at the same status.
 //! - `GET /healthz` — liveness for the deployment's supervisor. It
 //!   reports nothing but that the process is up.
+//! - `GET /diagnostics` — the operator diagnostics page (census
+//!   C-2): live counts and paths, never key ids or buyer addresses.
+//!   Gated by the operator token — unconfigured, it answers `404`,
+//!   indistinguishable from a route that does not exist; a wrong
+//!   token answers `401`.
+//! - `GET /diagnostics/bundle` — the same gate: the ship-evidence
+//!   troubleshooting bundle (logs, crash records, bridge state) as
+//!   one gzip download. Collection fails closed — a `500` with no
+//!   body content.
 //!
 //! This listener is the bridge's own; `codetopo-server` gains no route
 //! from any of this.
