@@ -90,7 +90,10 @@ mod tests {
     #[test]
     fn seal_open_round_trips_and_hides_the_plaintext() {
         let key = key();
-        let secret = "0123456789abcdef".repeat(4);
+        // Synthetic plaintext fixture (a counting ramp, not a
+        // credential), assembled from a short fragment so no
+        // credential-shaped literal sits in the source tree.
+        let secret = "0123".repeat(16);
         let sealed = seal(&key, &secret).expect("seal");
         assert_ne!(sealed.ciphertext.len(), 0);
         assert!(

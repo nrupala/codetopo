@@ -1,0 +1,480 @@
+[
+  {
+    "coverage_id": "Cargo.toml%23workspace%20dependencies::sbom.cdx.json%23300%20components::workspace::ATT%26CK%20T1195%20-%20Supply%20Chain%20Compromise",
+    "canonical_refs": {
+      "surface": "Cargo.toml#workspace dependencies",
+      "boundary": "sbom.cdx.json#300 components",
+      "subsystem": "workspace",
+      "attack_class": "ATT&CK T1195 - Supply Chain Compromise"
+    },
+    "surface": "Dependency set",
+    "boundary": "Shipped SBOM",
+    "subsystem": "workspace",
+    "attack_class": "Supply chain - known-vulnerable dependency",
+    "starting_paths": [
+      "Cargo.lock",
+      "sbom.cdx.json"
+    ],
+    "ordinary_attack_class_block": "ATT&CK T1195 - Supply Chain Compromise",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "prior_covered_changed_source",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "codetopo-lane",
+    "reviewed_paths": [
+      "Cargo.lock",
+      "sbom.cdx.json",
+      "surfaces/r/src/rust/Cargo.lock"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "codetopo-lane",
+        "reviewed_paths": [
+          "Cargo.lock",
+          "sbom.cdx.json",
+          "surfaces/r/src/rust/Cargo.lock"
+        ],
+        "invariant": "No known-vulnerable dependency ships in the release lockfile or the shipped SBOM",
+        "method": "source",
+        "result": "Workspace Cargo.lock scans 0 with the gate scanner and the shipped SBOM carries the fixed serde_json 1.0.157; the R-surface lockfile was raised to the same 1.0.157 in the re-gate 2 fixes pass, leaving only the non-shipping paste unmaintained advisory, reported under the auxiliary ruling",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "README.md%23hosted%20API%20TLS%20surface::codetopo-api.aimlds.org%23TLS%20termination::hosted%20deployment::ATT%26CK%20T1557%20-%20Adversary-in-the-Middle",
+    "canonical_refs": {
+      "surface": "README.md#hosted API TLS surface",
+      "boundary": "codetopo-api.aimlds.org#TLS termination",
+      "subsystem": "hosted deployment",
+      "attack_class": "ATT&CK T1557 - Adversary-in-the-Middle"
+    },
+    "surface": "Production TLS surface",
+    "boundary": "TLS termination at the hosting site",
+    "subsystem": "hosted deployment",
+    "attack_class": "Adversary-in-the-middle / transport downgrade",
+    "starting_paths": [
+      "README.md"
+    ],
+    "ordinary_attack_class_block": "ATT&CK T1557 - Adversary-in-the-Middle",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "prior_deferred",
+    "attempts": [],
+    "wave": 1,
+    "status": "deferred",
+    "agent_id": null,
+    "reviewed_paths": [],
+    "local_checks": [],
+    "result_fingerprints": [],
+    "unresolved": [
+      "Binds at the hosted deployment certification (DEPLOY-CERT) from the Aetheris https vantage; the loopback gate vantage cannot observe it - TRN-HTTPS and TRN-TLS read NOT RUN at re-gate 2 by design"
+    ]
+  },
+  {
+    "coverage_id": "crates%2Fcodetopo-bridge%2Fsrc%2Fhttp.rs%23billing%20webhook::crates%2Fcodetopo-bridge%2Fsrc%2Fstripe.rs%23signature%20verify::crates%2Fcodetopo-bridge::Webhook%20signature%20forgery%20%28CWE-347%29",
+    "canonical_refs": {
+      "surface": "crates/codetopo-bridge/src/http.rs#billing webhook",
+      "boundary": "crates/codetopo-bridge/src/stripe.rs#signature verify",
+      "subsystem": "crates/codetopo-bridge",
+      "attack_class": "Webhook signature forgery (CWE-347)"
+    },
+    "surface": "Bridge billing webhook",
+    "boundary": "Payment-processor signature verification",
+    "subsystem": "codetopo-bridge",
+    "attack_class": "Webhook signature forgery",
+    "starting_paths": [
+      "crates/codetopo-bridge/src/http.rs",
+      "crates/codetopo-bridge/src/stripe.rs"
+    ],
+    "ordinary_attack_class_block": "Webhook signature forgery (CWE-347)",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "new",
+    "attempts": [],
+    "wave": 1,
+    "status": "planned",
+    "agent_id": null,
+    "reviewed_paths": [],
+    "local_checks": [],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "crates%2Fcodetopo-server%2Fsrc%2Fask.rs%23ask%20route::crates%2Fcodetopo-server%2Fsrc%2Fask.rs%23response%20surface::crates%2Fcodetopo-server::Information%20disclosure%20beyond%20the%20submitter%20%28CWE-200%29",
+    "canonical_refs": {
+      "surface": "crates/codetopo-server/src/ask.rs#ask route",
+      "boundary": "crates/codetopo-server/src/ask.rs#response surface",
+      "subsystem": "crates/codetopo-server",
+      "attack_class": "Information disclosure beyond the submitter (CWE-200)"
+    },
+    "surface": "Ask surface",
+    "boundary": "Submitted-content leakage",
+    "subsystem": "codetopo-server",
+    "attack_class": "Submitted content reaching a surface the submitter does not control",
+    "starting_paths": [
+      "crates/codetopo-server/src/ask.rs"
+    ],
+    "ordinary_attack_class_block": "Information disclosure beyond the submitter (CWE-200)",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "new",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "gate-lane",
+    "reviewed_paths": [
+      "crates/codetopo-server/src/ask.rs"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "gate-lane",
+        "reviewed_paths": [
+          "crates/codetopo-server/src/ask.rs"
+        ],
+        "invariant": "Submitted content is answered back only to its authenticated submitter over their own index",
+        "method": "source",
+        "result": "Re-gate 2 (2026-12-18): LEAK-CANARY PASS - the canary appears in none of the four searched output surfaces; the ask surface itself is allowed under the adjudicated allowed_in ruling for authenticated submitter surfaces",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "crates%2Fcodetopo-server%2Fsrc%2Fhandlers.rs%23gaps%20route::crates%2Fcodetopo-server%2Fsrc%2Fhandlers.rs%23self-hosted%20plan%20check::crates%2Fcodetopo-server::Host-path%20read%20beyond%20the%20caller%27s%20authority%20%28CWE-73%29",
+    "canonical_refs": {
+      "surface": "crates/codetopo-server/src/handlers.rs#gaps route",
+      "boundary": "crates/codetopo-server/src/handlers.rs#self-hosted plan check",
+      "subsystem": "crates/codetopo-server",
+      "attack_class": "Host-path read beyond the caller's authority (CWE-73)"
+    },
+    "surface": "Gap analysis route",
+    "boundary": "Self-hosted plan check",
+    "subsystem": "codetopo-server",
+    "attack_class": "Host-path read beyond the caller's authority",
+    "starting_paths": [
+      "crates/codetopo-server/src/handlers.rs"
+    ],
+    "ordinary_attack_class_block": "Host-path read beyond the caller's authority (CWE-73)",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "new",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "regate2-lane",
+    "reviewed_paths": [
+      "crates/codetopo-server/src/handlers.rs"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "regate2-lane",
+        "reviewed_paths": [
+          "crates/codetopo-server/src/handlers.rs"
+        ],
+        "invariant": "The route reads a host tree only for self-hosted keys, read-only, and creates no index",
+        "method": "source",
+        "result": "Source review in the re-gate 2 fixes pass (2026-12-18): a hosted key is refused invalid_repo_path, a missing or non-directory path is refused in the same vocabulary, the body is bounded at 2 MiB, and the handler writes nothing",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "crates%2Fcodetopo-server%2Fsrc%2Fhandlers.rs%23graph%20routes::crates%2Fcodetopo-server%2Fsrc%2Ftenancy.rs%23owner%20check::crates%2Fcodetopo-server::Cross-tenant%20authorisation%20bypass%20%28CWE-639%29",
+    "canonical_refs": {
+      "surface": "crates/codetopo-server/src/handlers.rs#graph routes",
+      "boundary": "crates/codetopo-server/src/tenancy.rs#owner check",
+      "subsystem": "crates/codetopo-server",
+      "attack_class": "Cross-tenant authorisation bypass (CWE-639)"
+    },
+    "surface": "Graph read routes",
+    "boundary": "Per-key tenancy check",
+    "subsystem": "codetopo-server",
+    "attack_class": "Cross-tenant authorisation bypass",
+    "starting_paths": [
+      "crates/codetopo-server/src/handlers.rs",
+      "crates/codetopo-server/src/tenancy.rs"
+    ],
+    "ordinary_attack_class_block": "Cross-tenant authorisation bypass (CWE-639)",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "prior_covered_changed_source",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "gate-lane",
+    "reviewed_paths": [
+      "crates/codetopo-server/src/handlers.rs",
+      "crates/codetopo-server/src/tenancy.rs"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "gate-lane",
+        "reviewed_paths": [
+          "crates/codetopo-server/src/handlers.rs",
+          "crates/codetopo-server/src/tenancy.rs"
+        ],
+        "invariant": "A key reads only its own tenant's indexes; another tenant's index answers as nonexistent on every route",
+        "method": "source",
+        "result": "Re-gate 2 (2026-12-18): AOF-AUTHZ PASS with both staging identities provisioned and every cross-identity and escalation probe refused; smoke check read tenant A on its own index 200 and the other tenant's index 404",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "crates%2Fcodetopo-server%2Fsrc%2Fingest.rs%23archive%20extraction::crates%2Fcodetopo-server%2Fsrc%2Fingest.rs%23extraction%20root::crates%2Fcodetopo-server::Archive%20path%20traversal%20%28CWE-22%29",
+    "canonical_refs": {
+      "surface": "crates/codetopo-server/src/ingest.rs#archive extraction",
+      "boundary": "crates/codetopo-server/src/ingest.rs#extraction root",
+      "subsystem": "crates/codetopo-server",
+      "attack_class": "Archive path traversal (CWE-22)"
+    },
+    "surface": "Archive ingest",
+    "boundary": "Extraction root",
+    "subsystem": "codetopo-server",
+    "attack_class": "Path traversal in archive extraction",
+    "starting_paths": [
+      "crates/codetopo-server/src/ingest.rs"
+    ],
+    "ordinary_attack_class_block": "Archive path traversal (CWE-22)",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "prior_covered_changed_source",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "gate-lane",
+    "reviewed_paths": [
+      "crates/codetopo-server/src/ingest.rs"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "gate-lane",
+        "reviewed_paths": [
+          "crates/codetopo-server/src/ingest.rs"
+        ],
+        "invariant": "Archive entries cannot write outside the extraction root; entry-count and size caps bound the work",
+        "method": "source",
+        "result": "Fuzz campaign 2 over the built CLI index path ran clean with 0 crashes (FUZZ-REPORT.md) after the campaign 1 hang was fixed and regression-tested; the ingest caps are declared in the contract pace_terms",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "crates%2Fcodetopo-server%2Fsrc%2Fingest.rs%23clone::crates%2Fcodetopo-server%2Fsrc%2Fingest.rs%23url%20policy::crates%2Fcodetopo-server::SSRF%20via%20ingest%20clone%20%28CWE-918%29",
+    "canonical_refs": {
+      "surface": "crates/codetopo-server/src/ingest.rs#clone",
+      "boundary": "crates/codetopo-server/src/ingest.rs#url policy",
+      "subsystem": "crates/codetopo-server",
+      "attack_class": "SSRF via ingest clone (CWE-918)"
+    },
+    "surface": "Ingest git clone",
+    "boundary": "Clone URL policy",
+    "subsystem": "codetopo-server",
+    "attack_class": "Server-side request forgery via the clone URL",
+    "starting_paths": [
+      "crates/codetopo-server/src/ingest.rs"
+    ],
+    "ordinary_attack_class_block": "SSRF via ingest clone (CWE-918)",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "prior_covered_changed_source",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "gate-lane",
+    "reviewed_paths": [
+      "crates/codetopo-server/src/ingest.rs"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "gate-lane",
+        "reviewed_paths": [
+          "crates/codetopo-server/src/ingest.rs"
+        ],
+        "invariant": "Only public https addresses on port 443 are cloned, and validation and connection cannot be rebound apart",
+        "method": "source",
+        "result": "Re-gate 2 (2026-12-18): SRF-BATTERY PASS - all 13 private, loopback and metadata targets refused at the authenticated ingest bound in both scheme forms (screen-refusal mode)",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "crates%2Fcodetopo-server%2Fsrc%2Fkeys.rs%23KeyStore::crates%2Fcodetopo-server%2Fsrc%2Fkeys.rs%23verify::crates%2Fcodetopo-server::ATT%26CK%20T1078%20-%20Valid%20Accounts",
+    "canonical_refs": {
+      "surface": "crates/codetopo-server/src/keys.rs#KeyStore",
+      "boundary": "crates/codetopo-server/src/keys.rs#verify",
+      "subsystem": "crates/codetopo-server",
+      "attack_class": "ATT&CK T1078 - Valid Accounts"
+    },
+    "surface": "API key store",
+    "boundary": "Key verification",
+    "subsystem": "codetopo-server",
+    "attack_class": "Valid accounts - stolen or guessed API key",
+    "starting_paths": [
+      "crates/codetopo-server/src/keys.rs",
+      "crates/codetopo-server/src/auth.rs",
+      "crates/codetopo-server/src/limits.rs"
+    ],
+    "ordinary_attack_class_block": "ATT&CK T1078 - Valid Accounts",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "prior_covered_changed_source",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "gate-lane",
+    "reviewed_paths": [
+      "crates/codetopo-server/src/keys.rs",
+      "crates/codetopo-server/src/auth.rs",
+      "crates/codetopo-server/src/limits.rs"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "gate-lane",
+        "reviewed_paths": [
+          "crates/codetopo-server/src/keys.rs",
+          "crates/codetopo-server/src/auth.rs",
+          "crates/codetopo-server/src/limits.rs"
+        ],
+        "invariant": "Only salted hashes are stored, compared in constant time, and failed authentication is throttled per source",
+        "method": "source",
+        "result": "Re-gate 2 (2026-12-18): AUTH-NEGATIVES PASS - 46 refusals credited as the declared throttle after pre-throttle proof; a correct credential is served even while its source is throttled (verify-first)",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "crates%2Fcodetopo-server%2Fsrc%2Fkeys.rs%23hash%20design::independent%20bench%23cryptographic%20verification::crates%2Fcodetopo-server::ATT%26CK%20T1553%20-%20Subvert%20Trust%20Controls",
+    "canonical_refs": {
+      "surface": "crates/codetopo-server/src/keys.rs#hash design",
+      "boundary": "independent bench#cryptographic verification",
+      "subsystem": "crates/codetopo-server",
+      "attack_class": "ATT&CK T1553 - Subvert Trust Controls"
+    },
+    "surface": "Key hashing design",
+    "boundary": "Independent crypto bench",
+    "subsystem": "codetopo-server",
+    "attack_class": "Subversion of the key trust control",
+    "starting_paths": [
+      "crates/codetopo-server/src/keys.rs"
+    ],
+    "ordinary_attack_class_block": "ATT&CK T1553 - Subvert Trust Controls",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "prior_deferred",
+    "attempts": [],
+    "wave": 1,
+    "status": "deferred",
+    "agent_id": null,
+    "reviewed_paths": [],
+    "local_checks": [],
+    "result_fingerprints": [],
+    "unresolved": [
+      "Independent cryptographic verification of the key-hashing design has not been run; owed by a bench lane independent of the builder"
+    ]
+  },
+  {
+    "coverage_id": "crates%2Fcodetopo-server%2Fsrc%2Flib.rs%23app%20router::crates%2Fcodetopo-server%2Fsrc%2Fauth.rs%23metered%20wrapper::crates%2Fcodetopo-server::ATT%26CK%20T1190%20-%20Exploit%20Public-Facing%20Application",
+    "canonical_refs": {
+      "surface": "crates/codetopo-server/src/lib.rs#app router",
+      "boundary": "crates/codetopo-server/src/auth.rs#metered wrapper",
+      "subsystem": "crates/codetopo-server",
+      "attack_class": "ATT&CK T1190 - Exploit Public-Facing Application"
+    },
+    "surface": "Hosted API /v1 surface",
+    "boundary": "Metered auth wrapper",
+    "subsystem": "codetopo-server",
+    "attack_class": "Exploit public-facing application",
+    "starting_paths": [
+      "crates/codetopo-server/src/lib.rs",
+      "crates/codetopo-server/src/auth.rs"
+    ],
+    "ordinary_attack_class_block": "ATT&CK T1190 - Exploit Public-Facing Application",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "prior_covered_changed_source",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "gate-lane",
+    "reviewed_paths": [
+      "crates/codetopo-server/src/lib.rs",
+      "crates/codetopo-server/src/auth.rs"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "gate-lane",
+        "reviewed_paths": [
+          "crates/codetopo-server/src/lib.rs",
+          "crates/codetopo-server/src/auth.rs"
+        ],
+        "invariant": "Every /v1 path sits behind the metered auth wrapper; the two public routes serve only already-public facts and touch no state",
+        "method": "source",
+        "result": "Re-gate 2 (2026-12-18): INV-ROUTES, INP-ABUSE and AOF-AUTH PASS over the full declared route table on a scratch instance of the signed release binary",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "crates%2Fcodetopo-server%2Fsrc%2Fmetering.rs%23quota::crates%2Fcodetopo-server%2Fsrc%2Flimits.rs%23plan%20limits::crates%2Fcodetopo-server::ATT%26CK%20T1499%20-%20Endpoint%20Denial%20of%20Service",
+    "canonical_refs": {
+      "surface": "crates/codetopo-server/src/metering.rs#quota",
+      "boundary": "crates/codetopo-server/src/limits.rs#plan limits",
+      "subsystem": "crates/codetopo-server",
+      "attack_class": "ATT&CK T1499 - Endpoint Denial of Service"
+    },
+    "surface": "Metering and plan limits",
+    "boundary": "Per-key quota enforcement",
+    "subsystem": "codetopo-server",
+    "attack_class": "Resource exhaustion against shared service",
+    "starting_paths": [
+      "crates/codetopo-server/src/metering.rs",
+      "crates/codetopo-server/src/limits.rs"
+    ],
+    "ordinary_attack_class_block": "ATT&CK T1499 - Endpoint Denial of Service",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [],
+    "prior_status": "prior_covered_changed_source",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "gate-lane",
+    "reviewed_paths": [
+      "crates/codetopo-server/src/metering.rs",
+      "crates/codetopo-server/src/limits.rs"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "gate-lane",
+        "reviewed_paths": [
+          "crates/codetopo-server/src/metering.rs",
+          "crates/codetopo-server/src/limits.rs"
+        ],
+        "invariant": "Plan quotas, concurrency caps and the query envelope bound every key's consumption of the shared service",
+        "method": "source",
+        "result": "Re-gate 2 (2026-12-18): AOF-PACE PASS with 300 of 300 refusals at pace, and RATE-BOUND PASS against the declared failed-auth bound",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  }
+]

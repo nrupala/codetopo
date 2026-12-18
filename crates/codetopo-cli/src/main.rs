@@ -9,10 +9,10 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use codetopo_cli::{
-    bound_dossier, default_package_name, describe_schema, dossier_value, index_repo,
-    load_graph_from_db, node_kind_name, print_diagnostics, print_diagnostics_json, print_id_list,
-    print_id_list_json, print_stats, print_stats_json, render_path, require_node, resolve_hmac_key,
-    restore_snapshot, snapshot_db, verify_db, verify_proof_file,
+    bound_dossier, default_package_name, describe_schema, dossier_value, gap_report, index_repo,
+    load_graph_from_db, node_kind_name, print_diagnostics, print_diagnostics_json, print_gaps,
+    print_gaps_json, print_id_list, print_id_list_json, print_stats, print_stats_json, render_path,
+    require_node, resolve_hmac_key, restore_snapshot, snapshot_db, verify_db, verify_proof_file,
 };
 
 #[derive(Parser)]
@@ -196,6 +196,30 @@ enum Commands {
         #[arg(long, default_value_t = 2)]
         min_support: usize,
         /// Emit the shared JSON shape (the core HistoryReport object).
+        #[arg(long)]
+        json: bool,
+    },
+    /// Bird's-eye gap analysis: the repository's composition —
+    /// metadata, file names, and the relationships between them —
+    /// diffed against a requirement profile. Every requirement is
+    /// judged present, missing, or misplaced, each gap named with
+    /// the exact missing piece. Reads the working tree directly; no
+    /// index is needed, because composition is a property of the
+    /// tree, not of the graph inside it.
+    Gaps {
+        /// Repository tree to analyse.
+        #[arg(long)]
+        repo: PathBuf,
+        /// Requirement profile: a built-in name
+        /// (`house-completeness`, `openssf-baseline`) or a path to a
+        /// profile JSON file.
+        #[arg(long, default_value = "house-completeness")]
+        profile: String,
+        /// Product the tree is judged as, for the profile's
+        /// product-scoped requirements.
+        #[arg(long)]
+        product: Option<String>,
+        /// Emit the shared JSON shape (the core GapReport object).
         #[arg(long)]
         json: bool,
     },
@@ -395,6 +419,7 @@ fn command_name(cmd: &Commands) -> &'static str {
         Commands::Communities { .. } => "communities",
         Commands::TopoSort { .. } => "toposort",
         Commands::History { .. } => "history",
+        Commands::Gaps { .. } => "gaps",
         Commands::Diff { .. } => "diff",
         Commands::Stats { .. } => "stats",
         Commands::Render { .. } => "render",
@@ -1121,6 +1146,19 @@ fn run(cli: Cli, dir: &codetopo_cli::diag::DiagDir) -> Result<(), codetopo_cli::
                 print_diagnostics_json(&db)?;
             } else {
                 print_diagnostics(&db)?;
+            }
+        }
+        Commands::Gaps {
+            repo,
+            profile,
+            product,
+            json,
+        } => {
+            let report = gap_report(&repo, &profile, product.as_deref())?;
+            if json {
+                print_gaps_json(&report);
+            } else {
+                print_gaps(&report);
             }
         }
         Commands::Snapshot { db, out, hmac_key } => {

@@ -641,6 +641,16 @@ impl<'a> Walker<'a> {
             }
         }
         let head = cur;
+        if head == node && node.child_by_field_name("function").is_none() {
+            // A type-level apply (its head rides the
+            // `constructor` field; there is no `function`
+            // field to unwrap): not a call spine. Walk the
+            // children generically — pushing `head` here
+            // would re-enter this same node forever
+            // (fuzz mutant 1030, 2026-12-17).
+            self.push_children(stack, node);
+            return;
+        }
         let to_name = match head.kind() {
             "variable" | "constructor" | "qualified" | "prefix_id" => Some(self.text(head)),
             _ => None,

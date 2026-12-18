@@ -40,7 +40,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use codetopo_cli::{
-    default_package_name, describe_schema, index_repo, load_graph_from_db, render_path,
+    default_package_name, describe_schema, gaps_value, index_repo, load_graph_from_db, render_path,
     require_node, CliError,
 };
 use codetopo_core::graph::{Graph, PathStep};
@@ -198,6 +198,7 @@ pub fn router(state: AppState) -> Router {
         ));
     Router::new()
         .route("/v1/index", post(index))
+        .route("/v1/gaps", post(gaps))
         .route("/v1/graphs/{id}/ask", post(crate::ask::ask))
         .merge(queries)
         .with_state(state)
@@ -219,6 +220,76 @@ pub fn public_router() -> Router {
     Router::new()
         .route("/", get(root))
         .route("/ask", get(crate::ask::ask_page))
+}
+
+/// Body of `POST /v1/gaps`. Every field is optional at the type
+/// level so a missing field is reported in the API's own error
+/// vocabulary naming it, as on the index route.
+#[derive(Debug, Default, Deserialize)]
+struct GapsRequest {
+    repo_path: Option<String>,
+    profile: Option<String>,
+    product: Option<String>,
+}
+
+/// `POST /v1/gaps` — bird's-eye gap analysis of a repository tree.
+///
+/// Diffs the tree's composition (metadata, file names, and the
+/// relationships between them) against a requirement profile and
+/// returns the shared [`gaps_value`] shape: every requirement judged
+/// present, missing, or misplaced, each gap named with the exact
+/// missing piece and its evidence paths.
+///
+/// The tree is read directly — composition is a property of the
+/// tree, not of an index — so, like `repo_path` indexing, this route
+/// names a path on the server host and is offered only to
+/// `self-hosted` keys; a hosted key asking for it is refused
+/// `invalid_repo_path`. The analysis is read-only and writes
+/// nothing: no index is created and the tree is never modified.
+async fn gaps(
+    Extension(plan): Extension<KeyPlan>,
+    request: Request,
+) -> Result<Json<Value>, ApiError> {
+    let bytes = read_body(
+        request,
+        JSON_BODY_LIMIT,
+        "request body could not be read (2 MiB limit)",
+    )
+    .await?;
+    let body: GapsRequest = serde_json::from_slice(&bytes).map_err(|err| {
+        ApiError::invalid_body(&format!("not valid JSON for this route: {err}"))
+    })?;
+    let raw_path = match non_empty(body.repo_path) {
+        Some(path) => path,
+        None => {
+            return Err(ApiError::invalid_repo_path(
+                "repo_path is required: gap analysis reads a tree on the server host",
+            ));
+        }
+    };
+    if !plan.is_self_hosted() {
+        return Err(ApiError::invalid_repo_path(
+            "repo_path names a path on the server host and is available \
+             only to self-hosted keys",
+        ));
+    }
+    let repo = PathBuf::from(raw_path);
+    if !repo.is_dir() {
+        return Err(ApiError::invalid_repo_path(&format!(
+            "not a directory: {}",
+            repo.display()
+        )));
+    }
+    let profile =
+        non_empty(body.profile).unwrap_or_else(|| "house-completeness".to_string());
+    let product = non_empty(body.product);
+    let value = tokio::task::spawn_blocking(move || {
+        gaps_value(&repo, &profile, product.as_deref())
+    })
+    .await
+    .map_err(|err| ApiError::internal(format!("gap analysis task failed: {err}")))?
+    .map_err(|err| ApiError::invalid_body(&err.to_string()))?;
+    Ok(Json(value))
 }
 
 /// The root document, content-negotiated: HTML for a browser's `Accept`,

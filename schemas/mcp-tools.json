@@ -1,14 +1,11 @@
 {
   "$comment": "MCP tool catalogue for codetopo, extracted from the live server binary, not hand-written. The `tools` array below is the verbatim `result.tools` payload of a JSON-RPC `tools/list` call against `codetopo-mcp` over stdio. Regenerate with: printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}' '{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}' | cargo run -q -p codetopo-mcp",
   "source": {
-    "binary": "codetopo-mcp",
-    "method": "tools/list",
     "protocolVersion": "2024-11-05",
     "serverInfo": {
       "name": "codetopo",
-      "version": "0.11.0"
-    },
-    "transport": "stdio"
+      "version": "0.12.0"
+    }
   },
   "tools": [
     {
@@ -636,6 +633,36 @@
       },
       "name": "codetopo_diagnostics_bundle",
       "title": "Export the diagnostics bundle"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Diff a repository's composition (metadata, file names, and the relationships between them) against a requirement profile: every requirement judged present, missing, or misplaced, each gap named with the exact missing piece and its evidence paths. Reads the working tree directly; no index is needed.",
+      "inputSchema": {
+        "properties": {
+          "product": {
+            "description": "Product the tree is judged as, for the profile's product-scoped requirements.",
+            "type": "string"
+          },
+          "profile": {
+            "description": "Requirement profile: a built-in name (house-completeness, openssf-baseline) or a path to a profile JSON file. Default house-completeness.",
+            "type": "string"
+          },
+          "repo_path": {
+            "description": "Path to the repository tree to analyse.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_path"
+        ],
+        "type": "object"
+      },
+      "name": "codetopo_gaps",
+      "title": "Bird's-eye gap analysis"
     }
   ]
 }

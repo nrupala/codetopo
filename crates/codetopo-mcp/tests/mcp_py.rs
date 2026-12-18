@@ -98,8 +98,8 @@ fn py_fixture_parity_over_stdio() {
             .as_array()
             .expect("an array")
             .len(),
-        22,
-        "the tool catalogue carries the twenty-two tools (twenty-one atomic + the diagnose_hotspot composite)"
+        23,
+        "the tool catalogue carries the twenty-three tools (twenty-two atomic + the diagnose_hotspot composite)"
     );
 
     // Index the fixture through the tool itself.

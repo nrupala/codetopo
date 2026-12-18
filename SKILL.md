@@ -58,6 +58,7 @@ explain code.
 | What are the hotspots? | `codetopo_rank`, `codetopo_metrics`, `codetopo_history` |
 | What didn't the index resolve? | `codetopo_diagnostics` |
 | Is this index trustworthy / portable? | `codetopo_verify`, `codetopo_snapshot` |
+| What is this repository missing against a standard? | `codetopo_gaps` |
 
 ## English-profile graphs (documents, not code)
 
@@ -101,7 +102,7 @@ text, in two storeys — treat the storeys differently:
 uncertainty — met (diagnostics are first-class output; see README
 "What the graph does not claim"); composite task tools — met in part
 (`codetopo_diagnose_hotspot` ships as a composite over the atomics;
-the other twenty-one of the twenty-two tools are atomic, and further
+the other twenty-two of the twenty-three tools are atomic, and further
 task-level composites are future build work);
 agent onboarding — met by this file (+ `GEMINI.md`, `llms-install.md`);
 zero-compile install — met for `codetopo-mcp`/`codetopo-acp` prebuilt

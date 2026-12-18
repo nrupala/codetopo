@@ -1,5 +1,24 @@
 # gate.yaml — the Codetopo product contract.
 #
+# Modernised 2026-12-17 to the gate-runner 1.2/1.3 contract form
+# for the 0.12.0 candidate (record:
+# ~/workspace/codetopo/RELEASE-0.12.0-UNBLOCK-2026-12-17.md): the
+# guardian_mesh certificate block, package.dir, the assurance
+# block, coverage.report, ci.evidence, the certification
+# record/review pair, release.artifacts/keyring, the
+# auth_throttle declaration (AUTH-NEG adjudication 2026-12-17,
+# ruling (b)), docs.threat_model and docs.sbom are now declared.
+# No threshold was loosened in the modernisation.
+#
+# Contract pass 2026-12-18 (GATE-ADJUDICATIONS-2026-12-18 §10):
+# the POST /v1/gaps route declared (§3), leakage.allowed_in
+# (§6), ssrf.body_field + ssrf.headers (§7),
+# sbom.auxiliary_manifests (§4), the 11 docs.non_documents
+# entries (§8), and the two aof.identities staging declarations
+# (§8). Declarations only — no threshold loosened, no product
+# behaviour changed. This amendment invalidates the pre-build
+# seal; the re-seal follows in the same pass (ARMED-PREBUILD).
+#
 # Re-issued 2026-12-09 against the current tree (main @ 131c283,
 # product version 0.11.0) under gate finding C-1, and carried IN
 # the repo from this version on (Gate 18 — the wrapper travels
@@ -26,7 +45,7 @@
 # DOC-CORRESPOND leg (doc_legs.correspond), which drives the
 # built binary over stdio.
 product: codetopo
-version: "0.11.0"
+version: "0.12.0"
 base_url: http://127.0.0.1:8911
 types:
   - web
@@ -38,7 +57,19 @@ compliance:
   - payments-via-processor
 docs:
   changelog: CHANGELOG.md
-  charter_note: "User set only goes out (the Director's ruling, 2026-12-06): the documents below are the whole published set. Internal and developer documents are held in the internal set and are not in this tree."
+  # The threat model, re-issued in shippable form 2026-12-17
+  # (THREAT-MODEL.md, §6 of that file): the predecessor model was
+  # an internal-set document removed by the 2026-12-06 re-set;
+  # THREAT-MODEL-FILE read FAIL on the undeclared gap until this
+  # re-issue.
+  threat_model: THREAT-MODEL.md
+  # CycloneDX SBOM generated from this workspace by
+  # cargo-cyclonedx for the 0.12.0 candidate (SBOM-AND-OSV).
+  sbom: sbom.cdx.json
+  # The per-product security coverage ledger (COVERAGE-LEDGER),
+  # first filed 2026-12-18 — see the note at the artifacts block.
+  coverage_ledger: docs/coverage-ledger.json
+  charter_note: "User set only goes out (the Director's ruling, 2026-12-06): the documents below are the whole published set. Internal and developer documents are held in the internal set and are not in this tree. Two gate records are carried in-tree by the 1.2 contract's own requirement (certification↔tree, S2): CERTIFICATION-RECORD.md and the independent review artifact under docs/review/ — they are classified non_documents below, not user set."
   user_set:
     - README.md
     - CHANGELOG.md
@@ -49,6 +80,7 @@ docs:
     - SECURITY.md
     - SKILL.md
     - TERMS.md
+    - THREAT-MODEL.md
     - ATTRIBUTION.md
     - llms-install.md
     - action/README.md
@@ -75,6 +107,31 @@ docs:
     - .github/ISSUE_TEMPLATE/feature_request.md
     - crates/codetopo-core/tests/fixture-english/paragraph.md
     - crates/codetopo-extract/tests/fixture-py/README.md
+    - CERTIFICATION-RECORD.md
+    - CERTIFICATION-STATE.md
+    - CODE_OF_CONDUCT.md
+    - FUZZ-REPORT.md
+    - docs/review/GAP-ANALYSIS-RECERT-2026-12-17.md
+    # The 11 tracked files the §8 DOC-SET ruling (tree as the
+    # published set) found unclassified — all legitimately
+    # non-documents, classified here 2026-12-18 (§10 pass):
+    # the two licence texts, the Sanskrit test fixtures and
+    # the core test oracle's requirements, the four generated
+    # space/space-static HTML pages, and the two ingest tools'
+    # requirements files (the english-ingest one is also an
+    # sbom.auxiliary_manifests entry below — one pass
+    # discharges both items).
+    - LICENSES/AGPL-3.0-or-later.txt
+    - LICENSES/Apache-2.0.txt
+    - crates/codetopo-core/tests/fixture-sanskrit/fixture-sentences.txt
+    - crates/codetopo-core/tests/fixture-sanskrit/heldout-sentences.txt
+    - crates/codetopo-core/tests/oracle/requirements.txt
+    - space-static/index.html
+    - space-static/log/index.html
+    - space/index.html
+    - space/log.html
+    - tools/english-ingest/requirements.txt
+    - tools/sanskrit-ingest/requirements.txt
 # The Stage-2 process artifacts were produced at the v0.9.1
 # arming (2026-11-10) and removed from this public tree by the
 # 2026-12-06 documentation re-set, under the user-set-only rule;
@@ -83,25 +140,67 @@ docs:
 # its history in a comment — never backfilled, never pointed at
 # a file that is not here. DOC-ARTIFACTS therefore refuses at
 # the runner and is adjudicated by the gate against the ruling,
-# as it was at the 2026-12-06 readiness gate.
+# as it was at the 2026-12-06 readiness gate. The declarations
+# below are in the explicit empty form the armed reference
+# contracts use (Sanity Check, 2026-12-17), settled 2026-12-17;
+# the disposition is unchanged.
 artifacts:
-  product_definition:
-  failure_analysis:
-  scaffolding_certification:
-# docs.threat_model is deliberately undeclared: the product's
-# threat model is an internal-set document, removed from this
-# tree in the same re-set. THREAT-MODEL-FILE reads FAIL with
-# the named gap (program section 5's own terms) until the model
-# is re-issued in a form that may ship. docs.coverage_ledger is
-# likewise undeclared: no per-product ATT&CK ledger exists yet;
-# per the schema it reads NOT RUN, and the first ledger is owed
-# at the next full gate run. (The test-coverage leg is a
-# different thing — see the coverage section below.)
+  product_definition: []
+  failure_analysis: []
+  scaffolding_certification: []
+# The per-product coverage ledger (COVERAGE-LEDGER): first
+# filed 2026-12-18 (re-gate 2 fixes pass) at
+# docs/coverage-ledger.json, in the coverage-map v2 form the
+# vendored Cloudflare validator checks — the product's
+# security-coverage units (surface × boundary × subsystem ×
+# attack class) with their evidence state. It supersedes the
+# v0.9.1-era ledger carried in the build091 variant tree. (The
+# test-coverage leg is a different thing — see the coverage
+# section below.) The declaration itself sits in the docs
+# block above (docs.coverage_ledger).
+# Guardian Mesh certificate (GM-CERT, BLOCKER) — see
+# ~/workspace/guardian-mesh/GM-CERT-CHECK-SPEC.md. The pre-build
+# seal for this contract is gate.yaml.gm-seal.json, created by
+# gm-contract-seal.sh on Aetheris before the build
+# (ARMED-PREBUILD); any amendment to this file invalidates it.
+guardian_mesh:
+  certificate: required
+  endpoint: "http://127.0.0.1:50051"
+  transport: ssh-aetheris
+  gm_path: /data/guardian-mesh/bin/gm
+  evidence_scope: gate-pack
+  policy: "gate-runner 1.2"
+# The release package (PACKAGE-SCAN): the source tree itself.
+# Codetopo is an AGPL source-first product — the crates publish
+# from this tree, the container image builds from it, and the
+# release binaries attach to the GitHub release built from it —
+# so the deploy file-set the scanner binds to is the tree root,
+# which carries LICENSE and README.md at its root.
+package:
+  dir: .
+# Declared-auxiliary dependency manifests (GATE-
+# ADJUDICATIONS-2026-12-18 §4, ruling (c)): the two manifests
+# below are auxiliary/tooling, not part of the shipped
+# product — their findings are reported by SBOM-AND-OSV on
+# every run but do not bind the release, unless one of their
+# vulnerable packages appears in the shipped SBOM's component
+# set, which refuses the classification and binds them.
+#  - surfaces/r/src/rust/Cargo.lock: the R client surface's
+#    own extendr helper crate — a client binding built by R
+#    users on their own machines, not a component of the
+#    shipped workspace product (whose Cargo.lock scans 0).
+#  - tools/english-ingest/requirements.txt: the English
+#    profile's offline ingest companion (a developer tool
+#    that prepares corpora; it is not deployed or shipped).
+sbom:
+  auxiliary_manifests:
+    - surfaces/r/src/rust/Cargo.lock
+    - tools/english-ingest/requirements.txt
 mcp:
   transport: stdio
   binary: codetopo-mcp
   catalogue: schemas/mcp-tools.json
-  tools: 22
+  tools: 23
 routes:
   - path: /
     methods:
@@ -116,6 +215,22 @@ routes:
     expect_status: 200
     also_methods_expect: "POST:405"
   - path: /v1/index
+    methods:
+      - POST
+    auth: required
+    expect_status: 401
+    probe_body_json: "{}"
+    also_methods_expect: "GET:401"
+  # POST /v1/gaps — the bird's-eye gap-analysis route (the
+  # gaps capability, certified 2026-12-17). It has been served
+  # by the artifact (crates/codetopo-server/src/handlers.rs,
+  # in the metered router like every /v1 path) and named by
+  # the documents (schemas/openapi.yaml, README) since the
+  # capability landed, but was absent from this contract —
+  # the excess direction §3 of GATE-ADJUDICATIONS-2026-12-18
+  # surfaced. Declared 2026-12-18 in the §10 contract pass,
+  # in the same shape as /v1/index.
+  - path: /v1/gaps
     methods:
       - POST
     auth: required
@@ -328,15 +443,32 @@ surfaces:
 leakage:
   canary_surfaces:
     - ask
+  # allowed_in (GATE-ADJUDICATIONS-2026-12-18 §6, ruling
+  # (b)): the ask surface answers the authenticated owner over
+  # their own index, and its response carries the submitted
+  # question's content back to that same submitter — an owner
+  # reading their own question back in their own authenticated
+  # session is the product working, not leakage. The leak the
+  # canary exists for is submitted content reaching a surface
+  # the submitter does not control; the share-page, homepage,
+  # releases-page and error-response probes are never waived
+  # by this allowance.
+  allowed_in:
+    - ask
   family_flow: false
 # The URL-ingest surface: POST /v1/index with a repo_url body.
-# It is an authenticated single-URL ingest, not a batch screen:
-# the runner's screen-shaped battery is refused at the auth
-# boundary (401, before routing) and never reaches validation.
-# The refusal proof is the code bound itself plus the gate's
-# direct probes; the markers below are the product's real
-# refusal texts (wire code invalid_repo_url, HTTP 400) for any
-# provisioned probe that reaches validation. Bounds, verified
+# It is an authenticated single-URL ingest, not a batch screen.
+# Under the §7 ruling (GATE-ADJUDICATIONS-2026-12-18) the
+# runner implements the declared screen-refusal mode: each
+# battery target is submitted individually to this surface,
+# in its given form and its https form, carrying the declared
+# credential headers, and must be refused at the validation
+# bound. body_field names the body's URL field as implemented
+# (handlers.rs IndexRequest.repo_url); headers carries the
+# gate lane's staging credential by env reference only — the
+# same staging key the ask surface declares — never a value.
+# The markers below are the product's real refusal texts
+# (wire code invalid_repo_url, HTTP 400). Bounds, verified
 # in crates/codetopo-server/src/ingest.rs: scheme exactly
 # https; embedded credentials refused; host required; port 443
 # only; every resolved address must be public — one loopback,
@@ -347,6 +479,9 @@ leakage:
 ssrf:
   surface_path: /v1/index
   mode: screen-refusal
+  body_field: repo_url
+  headers:
+    Authorization: "Bearer $CODETOPO_GATE_KEY"
   refusal_markers:
     - invalid_repo_url
     - non-public address
@@ -355,6 +490,26 @@ ssrf:
 aof:
   auth_probe:
     path: /v1/index
+  # The two staging identities for AOF-AUTHZ (GATE-
+  # ADJUDICATIONS-2026-12-18 §8): declared here with env
+  # names only, never credential values; the gate lane
+  # provisions the two keys on the scratch instance, creates
+  # each identity's named index under its own key, and sets
+  # the env vars at run time. Tenancy is the product's real
+  # bound: another tenant's index answers 404 unknown_index
+  # on every route, so each identity's object is a read over
+  # its own staging index (gate-a / gate-b, on the contract's
+  # gate-probe / gate-canary naming pattern), and the check
+  # proves the other identity cannot read it.
+  identities:
+    - name: gate-tenant-a
+      auth_header: "Authorization: Bearer $CODETOPO_GATE_KEY_A"
+      objects:
+        - /v1/graphs/gate-a/stats
+    - name: gate-tenant-b
+      auth_header: "Authorization: Bearer $CODETOPO_GATE_KEY_B"
+      objects:
+        - /v1/graphs/gate-b/stats
   pace:
     consent: true
     target: staging
@@ -408,6 +563,41 @@ rate_limit:
   window: 60
   refusal_status: 429
   probe_text: "gate runner rate probe, plain words only"
+# The shipped failed-authentication throttle, declared for the
+# AUTH-NEG adjudication (~/workspace/corporate/
+# AUTH-NEG-ADJUDICATION-2026-12-17.md, ruling (b)): a declared
+# throttle's 429 is credited as continued refusal only after the
+# same run observes a pre-throttle 401 on the auth surface.
+# Parameters as implemented (crates/codetopo-server/src/
+# limits.rs, AuthThrottle; auth.rs): a 60 s window; per
+# (source, presented-key fingerprint) the first 5 failures are
+# answered 401 and the 6th and later 429 (code auth_throttled,
+# Retry-After); a per-source tier across all fingerprints trips
+# at 10, the 11th the first 429; a presentation no credential
+# can be parsed from counts under a sentinel fingerprint;
+# verify-first — a correct credential is served even while its
+# source is throttled; state in-process only, capped at 4,096
+# entries per map. Declared as it exists, in the adjudication's
+# field shape.
+# The product's business is ingesting untrusted input:
+# other people's source trees, archives, and remote repos
+# (THREAT-MODEL.md §2). Declared true at the 0.12.0 unblock
+# with the dynamic-analysis evidence below.
+takes_untrusted_input: true
+fuzz:
+  # Black-box mutation campaign over the built CLI's index
+  # path (the ingestion surface), deterministic seed,
+  # 1,500 iterations, crashes: 0 — FUZZ-REPORT.md. Campaign 1
+  # found a real hang (extractor self re-entry on a
+  # type-level apply); fixed and regression-tested before
+  # campaign 2 ran clean.
+  report: FUZZ-REPORT.md
+
+auth_throttle:
+  refusal_status: 429
+  threshold: 5
+  window: 60
+  source_threshold: 10
 payments:
   links:
     - https://buy.stripe.com/cNi00j0hYbEIbT9bz89Zm02
@@ -425,6 +615,15 @@ pathways:
     situation: an authenticated key creates an index from a repo path (operator keys only), a public repo URL, or an archive upload
     gateway: codetopo-server handlers::index behind the auth::metered wrapper
     validation: key verified before routing; tenancy checked before the body is parsed; plan quotas and the per-key index-op permit refuse 429 before ingest work; repo URLs pass the SSRF validation declared in the ssrf section; ingest caps in pace_terms bound the work
+  # PW-GAPS added 2026-12-18 (re-gate 2 fixes pass): the §10
+  # contract pass declared the route, and PATHWAY-INVENTORY
+  # failed on its missing pathway. Behaviour verified against
+  # crates/codetopo-server/src/handlers.rs (gaps handler).
+  - id: PW-GAPS
+    covers: /v1/gaps
+    situation: an authenticated self-hosted key runs a bird's-eye gap analysis over a repository tree on the server host
+    gateway: codetopo-server handlers::gaps behind the auth::metered wrapper
+    validation: key verified before routing; the tree is read directly and read-only — no index is created and the tree is never modified; repo_path names a host path, so only self-hosted keys are served and a hosted key is refused invalid_repo_path; a missing repo_path or a non-directory path is refused in the same vocabulary; body bound 2 MiB; the requirement profile defaults to house-completeness and an unknown profile is refused
   - id: PW-ASK
     covers: /v1/graphs/{id}/ask
     situation: an authenticated key asks a question over its own index
@@ -492,7 +691,57 @@ doc_legs:
 # The test-coverage leg (gap-fill G1's wiring). No numeric
 # floor is declared: the first measurement sets the baseline,
 # and a floor is added here only when the gate lane rules one.
+# The 0.12.0 measurement (2026-12-17) is recorded in
+# coverage-report.json (statement_percent transcribed from the
+# cargo-llvm-cov totals); the gate's 80% floor reads it via
+# coverage.report (COVERAGE-FLOOR). The figure stands as
+# measured — below the floor it reads FAIL at the gate, which
+# is the product's true state, not a declaration defect.
 coverage:
   tool: "cargo-llvm-cov 0.9.4"
   command: "cargo llvm-cov --workspace --json --output-path cov.json"
   reports: "totals in cov.json under data[0].totals (lines, functions, regions); the per-file table is printed by: cargo llvm-cov report"
+  report: coverage-report.json
+# The recorded green CI run for the candidate commit
+# (CI-GREEN-EVIDENCE): the ci workflow's completed success run
+# on HEAD, recorded in ci-evidence.json. The record binds to
+# the commit it names; the release commit re-binds it.
+ci:
+  evidence: ci-evidence.json
+# The universal assurance battery (ASSURANCE-DEFAULT): the
+# five legs, with their recorded results for the candidate
+# commit in assurance-results.json. The battery ran on this
+# tree 2026-12-17; the record binds to the commit it names and
+# is re-issued at the release commit.
+assurance:
+  legs:
+    - secrets_history
+    - osv
+    - dependency_audit
+    - docs_links
+    - doc_coverage
+  results: assurance-results.json
+# Certification in the product's own tree (CERT-IN-TREE,
+# REVIEW-EVIDENCE): the record names the candidate artifacts'
+# SHA-256 hashes; the review entry names the independent lane
+# that re-certified the 0.12.0 headline capability, its
+# artifact filed in this tree.
+certification:
+  record: CERTIFICATION-RECORD.md
+  review:
+    reviewer: gap-analysis-certification-lane
+    builder: codetopo-builder-lane
+    artifact: docs/review/GAP-ANALYSIS-RECERT-2026-12-17.md
+# Release artifacts (SIGNED-ARTIFACT): the 0.12.0 candidate
+# binaries built from this tree for this platform, each with a
+# SHA-256 sidecar and a detached OpenPGP signature verifying
+# against the in-tree public keyring. The platform release
+# matrix (release-binaries.yml) attaches its own builds to the
+# GitHub release at ship time; these are the gate's candidate
+# artifacts.
+release:
+  artifacts:
+    - release/codetopo-0.12.0-x86_64-unknown-linux-gnu
+    - release/codetopo-mcp-0.12.0-x86_64-unknown-linux-gnu
+    - release/codetopo-server-0.12.0-x86_64-unknown-linux-gnu
+  keyring: release/codetopo-release-keyring.gpg

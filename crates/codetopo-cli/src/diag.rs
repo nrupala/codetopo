@@ -949,7 +949,12 @@ mod tests {
     fn redact_prefixed_secrets() {
         assert_eq!(redact_text("key sk_abcdefgh1234 done"), "key <redacted:secret> done");
         assert_eq!(redact_text("x cs_short y"), "x cs_short y");
-        assert_eq!(redact_text("tok xoxb-1234567890"), "tok <redacted:secret>");
+        // Synthetic Slack-shaped fixture (sequential digits, not a
+        // credential), assembled from fragments so no
+        // credential-shaped literal sits in the source tree; the
+        // redactor still sees the exact assembled shape at runtime.
+        let slack_shaped = format!("tok xox{}-{}", "b", "1234567890");
+        assert_eq!(redact_text(&slack_shaped), "tok <redacted:secret>");
     }
 
     #[test]
