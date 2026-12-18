@@ -1238,6 +1238,65 @@ pub fn print_diagnostics_json(db_path: &Path) -> Result<(), CliError> {
     Ok(())
 }
 
+/// Run a bird's-eye gap analysis: the composition of the repository
+/// at `repo` diffed against the requirement profile named by
+/// `profile_source` (a built-in profile name or a profile file path),
+/// judged as the product `product` when one is named. Profile and
+/// tree problems are usage errors — the question itself could not be
+/// asked — while gaps in the tree are the answer, never an error.
+pub fn gap_report(
+    repo: &Path,
+    profile_source: &str,
+    product: Option<&str>,
+) -> Result<codetopo_core::GapReport, CliError> {
+    let profile = codetopo_core::load_profile(profile_source)
+        .map_err(|err| CliError::Usage(err.to_string()))?;
+    codetopo_core::gap_analysis(repo, &profile, product)
+        .map_err(|err| CliError::Usage(err.to_string()))
+}
+
+/// JSON form of a gap analysis — the shared shape behind the CLI's
+/// `gaps --json`, the HTTP `POST /v1/gaps` route, and the MCP
+/// `codetopo_gaps` tool, so the three surfaces cannot disagree about
+/// a tree's composition gaps.
+pub fn gaps_value(
+    repo: &Path,
+    profile_source: &str,
+    product: Option<&str>,
+) -> Result<serde_json::Value, CliError> {
+    let report = gap_report(repo, profile_source, product)?;
+    Ok(serde_json::to_value(&report).expect("a gap report always serializes"))
+}
+
+/// Print a gap report in the aggregate-first human shape: the counts,
+/// then one line per gap with the exact missing piece.
+pub fn print_gaps(report: &codetopo_core::GapReport) {
+    let s = &report.summary;
+    println!(
+        "gap analysis: profile {} — {} present, {} missing, {} misplaced, {} not applicable (of {})",
+        report.profile, s.present, s.missing, s.misplaced, s.not_applicable, s.requirements
+    );
+    for gap in &report.gaps {
+        let status = match gap.status {
+            codetopo_core::GapStatus::Missing => "MISSING",
+            codetopo_core::GapStatus::Misplaced => "MISPLACED",
+            _ => "GAP",
+        };
+        println!("{status} {} — {}", gap.id, gap.detail);
+    }
+}
+
+/// Print a gap report as pretty JSON (the [`gaps_value`] shape,
+/// computed from the report already in hand).
+pub fn print_gaps_json(report: &codetopo_core::GapReport) {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&serde_json::to_value(report)
+            .expect("a gap report always serializes"))
+        .expect("a gap report always serializes")
+    );
+}
+
 /// JSON form of a change-impact diff — the shared shape behind the
 /// CLI's `diff --json`, the HTTP diff route (which adds the two index
 /// ids), and the MCP `codetopo_diff` tool.

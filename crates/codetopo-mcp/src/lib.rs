@@ -481,6 +481,21 @@ pub fn tool_catalog() -> Vec<Value> {
                 "required": [],
             },
         }),
+        json!({
+            "name": "codetopo_gaps",
+            "title": "Bird's-eye gap analysis",
+            "description": "Diff a repository's composition (metadata, file names, and the relationships between them) against a requirement profile: every requirement judged present, missing, or misplaced, each gap named with the exact missing piece and its evidence paths. Reads the working tree directly; no index is needed.",
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "repo_path": {"type": "string", "description": "Path to the repository tree to analyse."},
+                    "profile": {"type": "string", "description": "Requirement profile: a built-in name (house-completeness, openssf-baseline) or a path to a profile JSON file. Default house-completeness."},
+                    "product": {"type": "string", "description": "Product the tree is judged as, for the profile's product-scoped requirements."},
+                },
+                "required": ["repo_path"],
+            },
+        }),
     ]
 }
 
@@ -516,6 +531,7 @@ pub fn call_tool(name: &str, args: &Value) -> Result<Value, ToolError> {
         "codetopo_search_symbols" => tool_search_symbols(args),
         "codetopo_describe_schema" => Ok(describe_schema()),
         "codetopo_diagnostics_bundle" => tool_diagnostics_bundle(args),
+        "codetopo_gaps" => tool_gaps(args),
         other => Err(ToolError::UnknownTool(other.to_string())),
     }
 }
@@ -953,6 +969,19 @@ fn tool_diagnostics(args: &Value) -> Result<Value, ToolError> {
     codetopo_cli::diagnostics_value(&db_path).map_err(ToolError::Cli)
 }
 
+/// `codetopo_gaps` — the bird's-eye gap analysis of a working tree
+/// against a requirement profile, in the shared shape the CLI's
+/// `gaps --json` and the HTTP `POST /v1/gaps` route also return. The
+/// tree is read directly — composition is a property of the tree,
+/// not of an index — so this tool takes `repo_path`, not `db_path`.
+fn tool_gaps(args: &Value) -> Result<Value, ToolError> {
+    let repo = require_str(args, "repo_path")?;
+    let profile = optional_str(args, "profile")?.unwrap_or("house-completeness");
+    let product = optional_str(args, "product")?;
+    codetopo_cli::gaps_value(std::path::Path::new(repo), profile, product)
+        .map_err(ToolError::Cli)
+}
+
 /// `codetopo_diff` — the change-impact diff of two indexes (or two
 /// snapshot files), in the shared shape the CLI's `diff --json` and
 /// the HTTP diff route also return. Exactly one before source and one
@@ -1180,9 +1209,9 @@ mod tests {
     // -- catalogue ---------------------------------------------------------
 
     #[test]
-    fn catalogue_lists_twenty_two_tools() {
+    fn catalogue_lists_twenty_three_tools() {
         let catalog = tool_catalog();
-        assert_eq!(catalog.len(), 22, "expected 22 tools: {catalog:?}");
+        assert_eq!(catalog.len(), 23, "expected 23 tools: {catalog:?}");
 
         let names: Vec<&str> = catalog
             .iter()
@@ -1213,6 +1242,7 @@ mod tests {
                 "codetopo_search_symbols",
                 "codetopo_describe_schema",
                 "codetopo_diagnostics_bundle",
+                "codetopo_gaps",
             ]
         );
         for tool in &catalog {
@@ -1286,6 +1316,38 @@ mod tests {
         let err = call_tool("codetopo_index", &json!({})).expect_err("no args");
         assert!(matches!(err, ToolError::MissingParam(_)));
         assert_eq!(err.code(), "missing_param");
+    }
+
+    // -- gaps --------------------------------------------------------------
+
+    #[test]
+    fn gaps_judges_a_tree_against_a_profile() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(dir.path().join("LICENSE"), "AGPL\n").expect("licence written");
+        std::fs::write(dir.path().join("README.md"), "# fixture\n").expect("readme written");
+        let value = result_of(
+            "codetopo_gaps",
+            &json!({
+                "repo_path": dir.path().display().to_string(),
+                "profile": "openssf-baseline",
+            }),
+        );
+        assert_eq!(value["profile"], "openssf-baseline");
+        let licence = value["results"]
+            .as_array()
+            .expect("results")
+            .iter()
+            .find(|r| r["id"] == "OSS-LICENSE")
+            .expect("licence result");
+        assert_eq!(licence["status"], "present");
+        assert!(value["summary"]["missing"].as_u64().expect("missing count") > 0);
+        assert!(value["gaps"].is_array());
+    }
+
+    #[test]
+    fn gaps_requires_a_repo_path() {
+        let err = call_tool("codetopo_gaps", &json!({})).expect_err("no args");
+        assert!(matches!(err, ToolError::MissingParam(_)));
     }
 
     // -- closures ----------------------------------------------------------
@@ -1565,7 +1627,7 @@ mod tests {
         assert_eq!(response["id"], 7);
         assert_eq!(
             response["result"]["tools"].as_array().expect("tools").len(),
-            22
+            23
         );
     }
 

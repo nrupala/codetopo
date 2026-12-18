@@ -35,6 +35,7 @@ const EXPECTED_ROUTES: &[&str] = &[
     "/v1/graphs/{id}/stats",
     "/v1/graphs/{id}/symbol",
     "/v1/graphs/{id}/verify",
+    "/v1/gaps",
     "/v1/index",
     "/v1/schema",
 ];

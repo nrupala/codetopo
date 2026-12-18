@@ -5,7 +5,7 @@
 openapi: 3.1.0
 info:
   title: codetopo API
-  version: 0.11.0
+  version: 0.12.0
   summary: Read-only query surface over a frozen code graph.
   description: |
     `codetopo` turns a repository tree into a queryable code graph. This
@@ -166,6 +166,57 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IndexResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /v1/gaps:
+    post:
+      tags: [index]
+      operationId: gapAnalysis
+      summary: Bird's-eye gap analysis of a repository tree.
+      description: |
+        Diffs the tree's composition (metadata, file names, and the
+        relationships between them) against a requirement profile and
+        returns the shared gap-report shape — the same object the CLI's
+        `gaps --json` and the MCP `codetopo_gaps` tool return. Every
+        requirement is judged present, missing, or misplaced, each gap
+        named with the exact missing piece and its evidence paths.
+
+        The tree is read directly — composition is a property of the
+        tree, not of an index — so the request names `repo_path`, a
+        path on the server host, available only to `self-hosted`
+        keys; a hosted key asking for it is refused
+        `invalid_repo_path`. The analysis is read-only: no index is
+        created and the tree is never modified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GapsRequest'
+            examples:
+              minimal:
+                summary: The house completeness profile
+                value:
+                  repo_path: /srv/customer/acme-api
+              scoped:
+                summary: A product-scoped judgement
+                value:
+                  repo_path: /srv/customer/acme-api
+                  profile: house-completeness
+                  product: Codetopo
+      responses:
+        '200':
+          description: The gap analysis of the named tree.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GapReport'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1334,6 +1385,86 @@ components:
             for `repo_path`, the URL's last path segment minus `.git` for
             `repo_url`), which keeps the field populated — a `package`
             node with an empty name would be a lie.
+    GapsRequest:
+      type: object
+      description: |
+        Body of `POST /v1/gaps`. All fields are optional *at the type
+        level* so that a missing `repo_path` is reported in the API's
+        own error vocabulary naming it, rather than as a generic JSON
+        rejection arriving before any handler code runs.
+      properties:
+        repo_path:
+          type: string
+          description: |
+            Absolute or relative path to the repository tree to
+            analyse, on the server host. Trimmed; absent or empty is
+            `invalid_repo_path`, as is a path that is not an existing
+            directory. Available only to `self-hosted` keys — naming
+            host paths is the operator's own power, and a hosted key
+            asking for it is refused `invalid_repo_path`.
+        profile:
+          type: string
+          description: |
+            The requirement profile to judge against: a built-in name
+            (`house-completeness`, `openssf-baseline`) or a path to a
+            profile JSON file on the server host. Absent or empty, the
+            house completeness profile is used. An unknown name or an
+            invalid profile is `invalid_body`.
+        product:
+          type: string
+          description: |
+            The product the tree is judged as, for the profile's
+            product-scoped requirements (the house profile's
+            PRICE-FACE, DISCLAIMER, and SHIP-EVIDENCE items). Absent,
+            product-scoped requirements are reported
+            `not_applicable`.
+    GapReport:
+      type: object
+      description: |
+        The core `GapReport` object, serialized by the core type
+        itself — the same shape the CLI's `gaps --json` and the MCP
+        `codetopo_gaps` tool return, so the three surfaces cannot
+        disagree about a tree's composition gaps.
+      required:
+        - profile
+        - repo
+        - summary
+        - results
+        - gaps
+      properties:
+        profile:
+          type: string
+          description: The requirement profile's name.
+        profile_title:
+          type: string
+          description: The requirement profile's human title.
+        repo:
+          type: string
+          description: The repository analysed, as given.
+        product:
+          type: [string, 'null']
+          description: The product the tree was judged as, when one was named.
+        summary:
+          type: object
+          description: |
+            The counts: `requirements`, `present`, `missing`,
+            `misplaced`, `not_applicable`.
+        results:
+          type: array
+          description: |
+            Every requirement's result, in profile order: `id`,
+            `title`, `status` (`present`, `missing`, `misplaced`, or
+            `not_applicable`), `expected` (what the profile requires,
+            in one line), `evidence` (paths that satisfy it), `found`
+            (near-miss paths), and `detail` (the judgement in one
+            line — for a gap, the exact missing piece).
+          items:
+            type: object
+        gaps:
+          type: array
+          description: The missing and misplaced results alone.
+          items:
+            type: object
     IndexResponse:
       type: object
       description: |

@@ -16,7 +16,7 @@ Domain-blind code graphs for AI agents: symbols, calls, blast radius, proof-chec
 
 See your codebase the way an agent sees it. codetopo turns a source repository into a queryable code graph — symbols, calls, references, and structure — with JSON answers an AI coding agent can act on directly.
 
-codetopo is a local stdio MCP server written in Rust. It exposes 22 tools: `codetopo_index`, `codetopo_descendants`, `codetopo_ancestors`, `codetopo_blast_radius`, `codetopo_path`, `codetopo_stats`, `codetopo_verify`, `codetopo_snapshot`, `codetopo_diagnostics`, `codetopo_rank`, `codetopo_diff`, `codetopo_metrics`, `codetopo_history`, `codetopo_communities`, `codetopo_topo_sort`, `codetopo_render`, `codetopo_search_symbols`, `codetopo_get_symbol`, `codetopo_neighborhood`, `codetopo_describe_schema`, `codetopo_diagnose_hotspot`, and `codetopo_diagnostics_bundle`. Indexes stay on your machine; there are no accounts and no telemetry.
+codetopo is a local stdio MCP server written in Rust. It exposes 23 tools: `codetopo_index`, `codetopo_descendants`, `codetopo_ancestors`, `codetopo_blast_radius`, `codetopo_path`, `codetopo_stats`, `codetopo_verify`, `codetopo_snapshot`, `codetopo_diagnostics`, `codetopo_rank`, `codetopo_diff`, `codetopo_metrics`, `codetopo_history`, `codetopo_communities`, `codetopo_topo_sort`, `codetopo_render`, `codetopo_search_symbols`, `codetopo_get_symbol`, `codetopo_neighborhood`, `codetopo_describe_schema`, `codetopo_diagnose_hotspot`, `codetopo_diagnostics_bundle`, and `codetopo_gaps`. Indexes stay on your machine; there are no accounts and no telemetry.
 
 ## Setup Requirements
 
@@ -82,7 +82,7 @@ https://codetopo.aimlds.org
 |---|---|
 | Name | codetopo |
 | Registry name | io.github.nrupala/codetopo |
-| Version | 0.11.0 |
+| Version | 0.12.0 |
 | Repository | https://github.com/nrupala/codetopo |
 | License | AGPL-3.0-or-later |
 | Transport | stdio |

@@ -153,6 +153,23 @@ entries — is kept with the project's internal documentation.
   (`CODETOPO_CHAIN_TIER=on|a|b|off`). The contract is documented
   in CODE_SCHEMA §3.3.
 
+## [0.12.0] — 2026-12-17
+
+**Bird's-eye gap analysis.** Codetopo can now judge a working tree
+against a requirement profile and report the composition diff: every
+required artifact, structure, and relationship is named **present**,
+**missing**, or **misplaced** (found, but not where the profile
+requires it — a file nested below the root never passes as a root
+file), each gap with its evidence path. The capability ships on all
+three surfaces: the CLI (`codetopo gaps`), the MCP catalogue
+(`codetopo_gaps` — the catalogue is now twenty-three tools), and the
+HTTP API (`POST /v1/gaps` — twenty-five routes). Two profiles ship
+with the product: `house-completeness` (the house product-completeness
+standard) and `openssf-baseline` (an OpenSSF-style baseline). Custom
+profiles are plain JSON requirement lists. Proven on this repository
+itself: the self-run reproduces the known register gaps for the
+products it was checked against.
+
 ## [0.11.0] — 2026-12-06
 
 The December release line: hosted diagnostics (the bridge bundle and diagnostics page, per-request logging, crash records), security headers on every hosted-server response, the `symbol` dossier bounded on every surface, dotted-call resolution on receiver evidence, returned-volume discipline, profile stamps through the store, and the documentation re-set — this repository now carries the user documentation set only.

@@ -17,6 +17,9 @@
 //! - [`measure`] — measurements over the frozen graph (the analytics-depth
 //!   layer): the symbol dossier of DESIGN §3, rankings, graph diffs.
 //! - [`snapshot`] — the JSON export pathway: [`snapshot::Snapshot`].
+//! - [`gaps`] — bird's-eye gap analysis: a repository's composition
+//!   (metadata, file names, relationships) diffed against a
+//!   requirement profile — present / missing / misplaced.
 //!
 //! Owned by 2351485 ALBERTA INC. (<https://nrupalakolkar.com>) · Built with Muse by Meta (<https://muse.ai/join>).
 
@@ -26,6 +29,7 @@ pub mod coupling;
 pub mod diag;
 pub mod emit;
 pub mod force;
+pub mod gaps;
 pub mod graph;
 pub mod history;
 pub mod measure;
@@ -82,6 +86,11 @@ pub use coupling::{GraphMetrics, PackageMetrics, TypeMetrics};
 pub use diag::Diagnostic;
 pub use emit::{FileSymbols, RawCall, RawHeritage, RawImport, RawSymbol};
 pub use force::{force_layout, render_svg_v2, ForceLayout, ForceNode, ForceParams, LayoutSpecV2};
+pub use gaps::{
+    builtin_profile_json, builtin_profile_names, gap_analysis, inventory, load_profile, CheckSpec,
+    GapError, GapReport, GapStatus, GapSummary, InventoryEntry, Requirement, RequirementProfile,
+    RequirementResult, HOUSE_COMPLETENESS_PROFILE_JSON, OPENSSF_BASELINE_PROFILE_JSON,
+};
 pub use graph::{Graph, GraphBuilder, PathStep, Subgraph};
 pub use history::{graph_history, CoupledFiles, FileHotspot, HistoryInput, HistoryReport};
 pub use measure::{

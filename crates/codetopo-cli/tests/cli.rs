@@ -1147,9 +1147,15 @@ fn history_end_to_end_synthetic_git_history() {
     assert_eq!(hotspots[1]["score"], 2);
 
     // A tree with no git history answers not measured, with the reason.
+    // The control is an initialized repo with no commits: a bare
+    // directory would inherit whatever repository contains the temp
+    // dir (a battery TMPDIR inside a checkout makes `git log` succeed
+    // over the enclosing history), while an unborn HEAD has no
+    // recorded history in any environment.
     let plain = dir.join("plain");
     std::fs::create_dir_all(&plain).expect("plain dir");
     std::fs::write(plain.join("a.rs"), a_v1).expect("plain a");
+    git(&plain, &["init", "-q"]);
     let err = codetopo_cli::repo_history_input(&graph, &plain, None)
         .expect_err("no git history in a plain tree");
     let value = codetopo_cli::history_value(&graph, None, 2, &err);
