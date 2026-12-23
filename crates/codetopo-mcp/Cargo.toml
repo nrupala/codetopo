@@ -36,4 +36,4 @@ tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 # Win32 console/handle API for the Windows stdout seal (stdio.rs).
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Threading"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Threading"] }
