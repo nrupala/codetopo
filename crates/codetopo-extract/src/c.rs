@@ -683,7 +683,7 @@ fn specifier_with_body<'t>(node: Node<'t>) -> Option<Node<'t>> {
             return Some(n);
         }
         for i in 0..n.named_child_count() {
-            if let Some(c) = n.named_child(i) {
+            if let Some(c) = n.named_child(i as u32) {
                 stack.push(c);
             }
         }
@@ -705,7 +705,7 @@ fn count_decisions(body: Node, src: &[u8]) -> u32 {
             | "conditional_expression" => 1,
             "switch_statement" => {
                 let cases = (0..node.named_child_count())
-                    .filter_map(|i| node.named_child(i))
+                    .filter_map(|i| node.named_child(i as u32))
                     .filter(|c| c.kind() == "compound_statement")
                     .flat_map(children)
                     .filter(|c| c.kind() == "case_statement")

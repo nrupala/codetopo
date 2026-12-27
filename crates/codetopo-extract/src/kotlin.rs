@@ -422,7 +422,7 @@ impl<'a> Walker<'a> {
             return;
         };
         for i in 0..specs.named_child_count() {
-            let Some(spec) = specs.named_child(i) else {
+            let Some(spec) = specs.named_child(i as u32) else {
                 continue;
             };
             if let Some(t) = delegation_target(spec, self.src) {
@@ -441,7 +441,7 @@ impl<'a> Walker<'a> {
     fn handle_module_property<'t>(&mut self, node: Node<'t>, stack: &mut Vec<Step<'t>>) {
         let mut names: Vec<String> = Vec::new();
         for i in 0..node.named_child_count() {
-            let Some(c) = node.named_child(i) else { continue };
+            let Some(c) = node.named_child(i as u32) else { continue };
             match c.kind() {
                 "variable_declaration" => {
                     if let Some(id) = find_child(c, "identifier") {
@@ -450,7 +450,7 @@ impl<'a> Walker<'a> {
                 }
                 "multi_variable_declaration" => {
                     for j in 0..c.named_child_count() {
-                        if let Some(vd) = c.named_child(j) {
+                        if let Some(vd) = c.named_child(j as u32) {
                             if let Some(id) = find_child(vd, "identifier") {
                                 names.push(self.text(id));
                             }
@@ -506,7 +506,7 @@ impl<'a> Walker<'a> {
         let mut dotted: Option<String> = None;
         let mut alias: Option<String> = None;
         for i in 0..node.named_child_count() {
-            let Some(c) = node.named_child(i) else { continue };
+            let Some(c) = node.named_child(i as u32) else { continue };
             match c.kind() {
                 "qualified_identifier" => dotted = Some(self.text(c)),
                 "identifier" => alias = Some(self.text(c)),
@@ -552,7 +552,7 @@ impl<'a> Walker<'a> {
 /// First direct named child of `node` with the given kind.
 fn find_child<'t>(node: Node<'t>, kind: &str) -> Option<Node<'t>> {
     (0..node.named_child_count())
-        .filter_map(|i| node.named_child(i))
+        .filter_map(|i| node.named_child(i as u32))
         .find(|c| c.kind() == kind)
 }
 
@@ -568,7 +568,7 @@ fn has_token(node: Node, kind: &str) -> bool {
 fn return_type_of<'t>(node: Node<'t>) -> Option<Node<'t>> {
     let mut seen_params = false;
     for i in 0..node.named_child_count() {
-        let Some(c) = node.named_child(i) else { continue };
+        let Some(c) = node.named_child(i as u32) else { continue };
         if c.kind() == "function_value_parameters" {
             seen_params = true;
             continue;
@@ -594,7 +594,7 @@ fn return_type_of<'t>(node: Node<'t>) -> Option<Node<'t>> {
 /// explicit delegation's type, or a bare type).
 fn delegation_target(spec: Node, src: &[u8]) -> Option<String> {
     for i in 0..spec.named_child_count() {
-        let Some(c) = spec.named_child(i) else { continue };
+        let Some(c) = spec.named_child(i as u32) else { continue };
         match c.kind() {
             "constructor_invocation" | "explicit_delegation" => {
                 if let Some(t) = find_child(c, "user_type") {
@@ -618,7 +618,7 @@ fn last_type_segment(node: Node, src: &[u8]) -> String {
             last = txt(n, src);
         }
         for i in (0..n.named_child_count()).rev() {
-            if let Some(c) = n.named_child(i) {
+            if let Some(c) = n.named_child(i as u32) {
                 stack.push(c);
             }
         }
@@ -651,7 +651,7 @@ fn count_decisions(body: Node, src: &[u8]) -> u32 {
             | "catch_block" => 1,
             "when_expression" => {
                 let entries = (0..node.named_child_count())
-                    .filter_map(|i| node.named_child(i))
+                    .filter_map(|i| node.named_child(i as u32))
                     .filter(|c| c.kind() == "when_entry")
                     .count() as u32;
                 entries.saturating_sub(1)
@@ -694,7 +694,7 @@ fn scan_type_refs(node: Node, src: &[u8], out: &mut HashSet<String>) {
             continue;
         }
         for i in 0..node.named_child_count() {
-            if let Some(c) = node.named_child(i) {
+            if let Some(c) = node.named_child(i as u32) {
                 stack.push(c);
             }
         }
@@ -708,14 +708,14 @@ fn scan_type_refs(node: Node, src: &[u8], out: &mut HashSet<String>) {
 /// contributes refs.
 fn collect_params(node: Node, src: &[u8], acc: &mut Acc) {
     for i in 0..node.named_child_count() {
-        let Some(c) = node.named_child(i) else { continue };
+        let Some(c) = node.named_child(i as u32) else { continue };
         match c.kind() {
             "parameter" | "class_parameter" => {
                 if let Some(id) = find_child(c, "identifier") {
                     acc.defines.insert(txt(id, src));
                 }
                 for j in 0..c.named_child_count() {
-                    if let Some(t) = c.named_child(j) {
+                    if let Some(t) = c.named_child(j as u32) {
                         if matches!(
                             t.kind(),
                             "user_type" | "nullable_type" | "non_nullable_type" | "function_type"
@@ -764,7 +764,7 @@ fn record_target(node: Node, src: &[u8], acc: &mut Acc, augmented: bool) {
         }
         "multi_variable_declaration" => {
             for i in 0..node.named_child_count() {
-                if let Some(vd) = node.named_child(i) {
+                if let Some(vd) = node.named_child(i as u32) {
                     if let Some(id) = find_child(vd, "identifier") {
                         let name = txt(id, src);
                         if augmented {
@@ -818,7 +818,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
                 // the assignment precedent); its type's names are
                 // refs; its initializer is read.
                 for i in 0..node.named_child_count() {
-                    let Some(c) = node.named_child(i) else { continue };
+                    let Some(c) = node.named_child(i as u32) else { continue };
                     match c.kind() {
                         "variable_declaration" => {
                             if let Some(id) = find_child(c, "identifier") {
@@ -827,7 +827,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
                                 acc.writes.insert(name);
                             }
                             for j in 0..c.named_child_count() {
-                                if let Some(t) = c.named_child(j) {
+                                if let Some(t) = c.named_child(j as u32) {
                                     if t.kind() != "identifier" {
                                         scan_type_refs(t, src, &mut acc.refs);
                                     }
@@ -842,7 +842,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
             }
             "for_statement" => {
                 for i in 0..node.named_child_count() {
-                    let Some(c) = node.named_child(i) else { continue };
+                    let Some(c) = node.named_child(i as u32) else { continue };
                     match c.kind() {
                         "variable_declaration" => {
                             if let Some(id) = find_child(c, "identifier") {
@@ -851,7 +851,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
                         }
                         "multi_variable_declaration" => {
                             for j in 0..c.named_child_count() {
-                                if let Some(vd) = c.named_child(j) {
+                                if let Some(vd) = c.named_child(j as u32) {
                                     if let Some(id) = find_child(vd, "identifier") {
                                         acc.defines.insert(txt(id, src));
                                     }
@@ -866,7 +866,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
                 // Children: the parameter identifier, its type, the
                 // block. The identifier binds; the type is refs.
                 for i in 0..node.named_child_count() {
-                    let Some(c) = node.named_child(i) else { continue };
+                    let Some(c) = node.named_child(i as u32) else { continue };
                     match c.kind() {
                         "identifier" => {
                             acc.defines.insert(txt(c, src));
@@ -880,7 +880,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
             }
             "lambda_literal" => {
                 for i in 0..node.named_child_count() {
-                    let Some(c) = node.named_child(i) else { continue };
+                    let Some(c) = node.named_child(i as u32) else { continue };
                     if c.kind() == "lambda_parameters" {
                         collect_params(c, src, acc);
                     } else {
@@ -890,7 +890,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
             }
             "anonymous_function" => {
                 for i in 0..node.named_child_count() {
-                    let Some(c) = node.named_child(i) else { continue };
+                    let Some(c) = node.named_child(i as u32) else { continue };
                     match c.kind() {
                         "function_value_parameters" => collect_params(c, src, acc),
                         "user_type" | "nullable_type" | "non_nullable_type" => {
@@ -902,7 +902,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
             }
             _ => {
                 for i in 0..node.named_child_count() {
-                    if let Some(c) = node.named_child(i) {
+                    if let Some(c) = node.named_child(i as u32) {
                         stack.push(c);
                     }
                 }

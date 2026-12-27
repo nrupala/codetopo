@@ -344,7 +344,7 @@ impl<'a> Walker<'a> {
                 for c in children(node) {
                     if c.kind() == "const_element" {
                         if let Some(n) = (0..c.named_child_count())
-                            .filter_map(|i| c.named_child(i))
+                            .filter_map(|i| c.named_child(i as u32))
                             .find(|x| x.kind() == "name")
                         {
                             let name = self.text(n);

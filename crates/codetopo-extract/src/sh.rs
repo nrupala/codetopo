@@ -439,7 +439,7 @@ fn assignment_name(node: Node, src: &[u8]) -> Option<String> {
             .map(|n| txt(n, src))
             .or_else(|| {
                 (0..name_node.named_child_count())
-                    .filter_map(|i| name_node.named_child(i))
+                    .filter_map(|i| name_node.named_child(i as u32))
                     .find(|c| c.kind() == "variable_name")
                     .map(|n| txt(n, src))
             }),
@@ -462,7 +462,7 @@ fn count_decisions(body: Node, src: &[u8]) -> u32 {
             | "until_statement" | "ternary_expression" => 1,
             "case_statement" => {
                 let items = (0..node.named_child_count())
-                    .filter_map(|i| node.named_child(i))
+                    .filter_map(|i| node.named_child(i as u32))
                     .filter(|c| c.kind() == "case_item")
                     .count() as u32;
                 items.saturating_sub(1)

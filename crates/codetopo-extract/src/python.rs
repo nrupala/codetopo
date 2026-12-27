@@ -274,7 +274,7 @@ impl<'a> Walker<'a> {
     /// on the decorated symbol (spec D3).
     fn run_decorator<'t>(&mut self, node: Node<'t>, stack: &mut Vec<Step<'t>>) {
         for i in 0..node.named_child_count() {
-            if let Some(expr) = node.named_child(i) {
+            if let Some(expr) = node.named_child(i as u32) {
                 match expr.kind() {
                     "call" => stack.push(Step::Enter(expr)),
                     "identifier" => self.pending_refs.push(self.text(expr)),
@@ -419,7 +419,7 @@ impl<'a> Walker<'a> {
         let mut targets: Vec<String> = Vec::new();
         if let Some(supers) = node.child_by_field_name("superclasses") {
             for i in 0..supers.named_child_count() {
-                if let Some(c) = supers.named_child(i) {
+                if let Some(c) = supers.named_child(i as u32) {
                     if let Some(t) = base_name(c, self.src) {
                         targets.push(t);
                     }
@@ -576,7 +576,7 @@ impl<'a> Walker<'a> {
     fn handle_import(&mut self, node: Node) {
         let line = line_of(node);
         for i in 0..node.named_child_count() {
-            let Some(c) = node.named_child(i) else {
+            let Some(c) = node.named_child(i as u32) else {
                 continue;
             };
             match c.kind() {
@@ -617,7 +617,7 @@ impl<'a> Walker<'a> {
     fn handle_future_import(&mut self, node: Node) {
         let mut bindings: Vec<String> = Vec::new();
         for i in 0..node.named_child_count() {
-            if let Some(c) = node.named_child(i) {
+            if let Some(c) = node.named_child(i as u32) {
                 if c.kind() == "dotted_name" {
                     bindings.push(self.text(c));
                 }
@@ -647,7 +647,7 @@ impl<'a> Walker<'a> {
         let mut bindings: Vec<String> = Vec::new();
         let mut glob = false;
         for i in 0..node.named_child_count() {
-            let Some(c) = node.named_child(i) else {
+            let Some(c) = node.named_child(i as u32) else {
                 continue;
             };
             if c.id() == module_node.id() {
@@ -816,7 +816,7 @@ fn collect_pattern(node: Node, src: &[u8], out: &mut HashSet<String>) {
             continue;
         }
         for i in 0..node.named_child_count() {
-            if let Some(c) = node.named_child(i) {
+            if let Some(c) = node.named_child(i as u32) {
                 stack.push(c);
             }
         }
@@ -834,7 +834,7 @@ fn scan_type_refs(node: Node, src: &[u8], out: &mut HashSet<String>) {
             continue;
         }
         for i in 0..node.named_child_count() {
-            if let Some(c) = node.named_child(i) {
+            if let Some(c) = node.named_child(i as u32) {
                 stack.push(c);
             }
         }
@@ -977,7 +977,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
                     collect_pattern(a, src, &mut acc.defines);
                 }
                 for i in 0..node.named_child_count() {
-                    if let Some(c) = node.named_child(i) {
+                    if let Some(c) = node.named_child(i as u32) {
                         if alias.map(|a| a.id() != c.id()).unwrap_or(true) {
                             stack.push(c);
                         }
@@ -992,7 +992,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
                     collect_pattern(a, src, &mut acc.defines);
                 }
                 for i in 0..node.named_child_count() {
-                    if let Some(c) = node.named_child(i) {
+                    if let Some(c) = node.named_child(i as u32) {
                         if c.kind() == "block" {
                             stack.push(c);
                         }
@@ -1004,7 +1004,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
             | "set_comprehension"
             | "generator_expression" => {
                 for i in 0..node.named_child_count() {
-                    if let Some(c) = node.named_child(i) {
+                    if let Some(c) = node.named_child(i as u32) {
                         if c.kind() == "for_in_clause" {
                             if let Some(l) = c.child_by_field_name("left") {
                                 record_target(l, src, acc, true);
@@ -1028,7 +1028,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
             }
             "global_statement" | "nonlocal_statement" => {
                 for i in 0..node.named_child_count() {
-                    if let Some(c) = node.named_child(i) {
+                    if let Some(c) = node.named_child(i as u32) {
                         if c.kind() == "identifier" {
                             acc.excluded.insert(txt(c, src));
                         }
@@ -1038,7 +1038,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
             "lambda" => {
                 if let Some(p) = node.child_by_field_name("parameters") {
                     for i in 0..p.named_child_count() {
-                        if let Some(c) = p.named_child(i) {
+                        if let Some(c) = p.named_child(i as u32) {
                             collect_param(c, src, acc);
                         }
                     }
@@ -1049,7 +1049,7 @@ fn scan_w(root: Node, src: &[u8], acc: &mut Acc) {
             }
             _ => {
                 for i in 0..node.named_child_count() {
-                    if let Some(c) = node.named_child(i) {
+                    if let Some(c) = node.named_child(i as u32) {
                         stack.push(c);
                     }
                 }
@@ -1069,7 +1069,7 @@ fn fn_body_info(
     let mut acc = Acc::default();
     if let Some(p) = params {
         for i in 0..p.named_child_count() {
-            if let Some(c) = p.named_child(i) {
+            if let Some(c) = p.named_child(i as u32) {
                 collect_param(c, src, &mut acc);
             }
         }

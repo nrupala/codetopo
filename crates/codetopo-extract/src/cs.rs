@@ -586,7 +586,7 @@ fn name_segments(node: Node, src: &[u8]) -> Vec<String> {
             out
         }
         "generic_name" => (0..node.named_child_count())
-            .filter_map(|i| node.named_child(i))
+            .filter_map(|i| node.named_child(i as u32))
             .find(|c| c.kind() == "identifier")
             .map(|n| vec![txt(n, src)])
             .unwrap_or_default(),
@@ -613,7 +613,7 @@ fn type_name_of(node: Node, src: &[u8]) -> Option<String> {
             // Other type forms (nullable, array, tuple…): the
             // first identifier inside is the element type name.
             (0..node.named_child_count())
-                .filter_map(|i| node.named_child(i))
+                .filter_map(|i| node.named_child(i as u32))
                 .find_map(|c| type_name_of(c, src))
         }
     }
@@ -641,7 +641,7 @@ fn declarators_of<'t>(stmt: Node<'t>, src: &[u8]) -> Vec<(String, Option<Node<'t
             // neither the name nor a bracketed argument list.
             let name_node = d.child_by_field_name("name");
             let value = (0..d.named_child_count())
-                .filter_map(|i| d.named_child(i))
+                .filter_map(|i| d.named_child(i as u32))
                 .find(|ch| {
                     Some(*ch) != name_node
                         && !matches!(ch.kind(), "bracketed_argument_list" | "tuple_pattern")

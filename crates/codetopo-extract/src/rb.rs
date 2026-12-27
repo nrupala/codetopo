@@ -606,7 +606,7 @@ fn count_decisions(body: Node, src: &[u8]) -> u32 {
             "if" | "elsif" | "while" | "until" | "for" => 1,
             "case" => {
                 let whens = (0..node.named_child_count())
-                    .filter_map(|i| node.named_child(i))
+                    .filter_map(|i| node.named_child(i as u32))
                     .filter(|c| c.kind() == "when")
                     .count() as u32;
                 whens.saturating_sub(1)
