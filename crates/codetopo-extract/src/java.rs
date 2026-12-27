@@ -560,16 +560,16 @@ fn type_name_of(node: Node, src: &[u8]) -> Option<String> {
         "type_identifier" => Some(txt(node, src)),
         "scoped_type_identifier" => {
             let named: Vec<Node> = (0..node.named_child_count())
-                .filter_map(|i| node.named_child(i))
+                .filter_map(|i| node.named_child(i as u32))
                 .collect();
             named.last().and_then(|n| type_name_of(*n, src))
         }
         "generic_type" => (0..node.named_child_count())
-            .filter_map(|i| node.named_child(i))
+            .filter_map(|i| node.named_child(i as u32))
             .next()
             .and_then(|n| type_name_of(n, src)),
         "array_type" => (0..node.named_child_count())
-            .filter_map(|i| node.named_child(i))
+            .filter_map(|i| node.named_child(i as u32))
             .next()
             .and_then(|n| type_name_of(n, src)),
         _ => None,

@@ -830,7 +830,7 @@ fn scan_w(
                     // target is a directly_assignable_expression
                     // wrapping the real target.
                     let inner = (0..t.named_child_count())
-                        .filter_map(|i| t.named_child(i))
+                        .filter_map(|i| t.named_child(i as u32))
                         .next()
                         .unwrap_or(t);
                     match inner.kind() {

@@ -111,7 +111,7 @@ fn txt(node: Node, src: &[u8]) -> String {
 fn children_by_field<'a>(node: Node<'a>, field: &str) -> Vec<Node<'a>> {
     (0..node.named_child_count())
         .filter_map(|i| {
-            node.named_child(i)
+            node.named_child(i as u32)
                 .filter(|_| node.field_name_for_named_child(i as u32) == Some(field))
         })
         .collect()

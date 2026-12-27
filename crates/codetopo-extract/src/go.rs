@@ -576,11 +576,11 @@ fn base_type_name(node: Node, src: &[u8]) -> Option<String> {
             .child_by_field_name("name")
             .map(|n| txt(n, src)),
         "pointer_type" | "parenthesized_type" => (0..node.named_child_count())
-            .filter_map(|i| node.named_child(i))
+            .filter_map(|i| node.named_child(i as u32))
             .next()
             .and_then(|n| base_type_name(n, src)),
         "generic_type" => (0..node.named_child_count())
-            .filter_map(|i| node.named_child(i))
+            .filter_map(|i| node.named_child(i as u32))
             .next()
             .and_then(|n| base_type_name(n, src)),
         _ => None,

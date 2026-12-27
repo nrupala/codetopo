@@ -718,7 +718,7 @@ fn count_decisions_in(roots: &[Node], src: &[u8]) -> u32 {
             | "ternary_expression" => 1,
             "binary_expression" => {
                 let op = (0..node.named_child_count())
-                    .filter_map(|i| node.named_child(i))
+                    .filter_map(|i| node.named_child(i as u32))
                     .find(|c| c.kind() == "operator")
                     .map(|o| txt(o, src))
                     .unwrap_or_default();
